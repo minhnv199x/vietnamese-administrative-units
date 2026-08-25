@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: vietnamese-administrative-units
+  profiles:
+    active: local
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Ho_Chi_Minh
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+server:
+  port: 8080
+
+vnadmin:
+  parser:
+    legacy-resource: classpath:parser/parser_legacy.json
+    from-2025-resource: classpath:parser/parser_from_2025.json
