@@ -61,6 +61,7 @@ mvn spring-boot:run
 |--------|------|------------|
 | GET | `/api/v1/health` | Kiểm tra sống |
 | GET | `/api/v1/current/provinces` | Danh sách tỉnh/TP **mới** |
+| GET | `/api/v1/current/wards` | Danh sách xã/phường **mới** (phân trang, tìm kiếm) |
 | GET | `/api/v1/current/provinces/{code}/wards` | Xã/phường **mới** theo tỉnh |
 | GET | `/api/v1/legacy/provinces` | Danh sách tỉnh/TP **cũ** |
 | GET | `/api/v1/legacy/provinces/{code}/districts` | Huyện/quận **cũ** theo tỉnh |
@@ -108,6 +109,40 @@ mvn spring-boot:run
 | `codeName` | string\|null | Mã tên dạng slug |
 | `postalCodePrefix` | string\|null | Tiền tố mã bưu chính |
 | `administrativeUnitId` | number\|null | FK tới `administrative_units` (loại đơn vị) |
+
+### `GET /api/v1/current/wards`
+
+Danh sách toàn bộ xã/phường mới (join tỉnh), có phân trang và tìm kiếm tùy chọn.
+
+**Đầu vào (query):**
+
+| Tham số | Kiểu | Mặc định | Ý nghĩa |
+|---------|------|----------|---------|
+| `q` | string | (trống) | Tìm theo tên/fullName của ward **hoặc** province (`LIKE %q%`) |
+| `page` | number | `0` | Trang (0-based) |
+| `size` | number | `50` | Số phần tử/trang (tối đa `200`) |
+
+**Đầu ra:**
+
+| Trường | Kiểu | Ý nghĩa |
+|--------|------|---------|
+| `page` | number | Trang hiện tại |
+| `size` | number | Kích thước trang đã áp dụng |
+| `totalElements` | number | Tổng số bản ghi khớp |
+| `totalPages` | number | Tổng số trang |
+| `data` | array | Danh sách ward trong trang |
+
+Mỗi phần tử trong `data`:
+
+| Trường | Kiểu | Ý nghĩa |
+|--------|------|---------|
+| `wardCode` | string | `wards.code` |
+| `wardName` | string | `wards.full_name` |
+| `provinceCode` | string | Mã tỉnh cha |
+| `provinceName` | string | `provinces.full_name` |
+| `address` | string | `wardName + ", " + provinceName` |
+
+Ví dụ: `GET /api/v1/current/wards?q=Ba Đình&page=0&size=20`
 
 ### `GET /api/v1/current/provinces/{provinceCode}/wards`
 

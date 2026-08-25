@@ -5,7 +5,10 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.pmtn.vnadmin.api.dto.CurrentWardItem;
+import vn.pmtn.vnadmin.api.dto.PageResponse;
 import vn.pmtn.vnadmin.catalog.entity.LegacyDistrict;
 import vn.pmtn.vnadmin.catalog.entity.LegacyProvince;
 import vn.pmtn.vnadmin.catalog.entity.LegacyWard;
@@ -26,6 +29,14 @@ public class CatalogController {
     @GetMapping("/current/provinces")
     public List<Province> currentProvinces() {
         return catalogService.currentProvinces();
+    }
+
+    @GetMapping("/current/wards")
+    public PageResponse<CurrentWardItem> currentWardsPage(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return catalogService.currentWardsPage(q, page, size);
     }
 
     @GetMapping("/current/provinces/{provinceCode}/wards")
