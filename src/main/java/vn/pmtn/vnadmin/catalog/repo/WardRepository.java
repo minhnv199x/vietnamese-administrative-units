@@ -19,6 +19,7 @@ public interface WardRepository extends JpaRepository<Ward, String> {
             FROM Ward w
             JOIN Province p ON w.provinceCode = p.code
             WHERE (:q IS NULL OR :q = ''
+                OR LOWER(w.code) = LOWER(:q)
                 OR LOWER(w.name) LIKE LOWER(CONCAT('%', :q, '%'))
                 OR LOWER(w.fullName) LIKE LOWER(CONCAT('%', :q, '%'))
                 OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%'))

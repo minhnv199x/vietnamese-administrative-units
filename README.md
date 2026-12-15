@@ -68,6 +68,7 @@ mvn spring-boot:run
 | GET | `/api/v1/legacy/provinces/{p}/districts/{d}/wards` | Xã/phường **cũ** |
 | POST | `/api/v1/parse` | Parse free-text (không convert) |
 | POST | `/api/v1/convert` | Convert địa chỉ cũ → mới |
+| POST | `/api/v1/convert/province` | Convert **tỉnh/TP cũ → tỉnh mới** (exact name) |
 | POST | `/api/v1/convert/batch` | Convert hàng loạt CSV |
 | POST | `/api/v1/resolve` | Free-text mới/cũ → địa chỉ mới (đầy đủ) |
 | POST | `/api/v1/resolve/compact` | Như resolve, payload gọn cho client |
@@ -329,6 +330,50 @@ Phân tích free-text thành cấu trúc hành chính. **Không** convert cũ �
 
 **Lỗi:** `400` thiếu mã / address; `404` không có mapping.
 
+### `POST /api/v1/convert/province`
+
+Chỉ chuyển **tỉnh/TP cũ → tỉnh/TP mới**.
+
+- Match `address` bằng **exact** keyword tỉnh/TP trong `DICT_PROVINCE` (sau normalize bỏ dấu/khoảng trắng).
+- **Không** dùng tên huyện / quận / xã / phường, **không** substring / fuzzy.
+- Mapping tỉnh mới suy ra từ `ward_mapping` (`DISTINCT new_province_code`, ưu tiên mã xuất hiện nhiều nhất).
+- Không khớp đúng tên tỉnh/TP → `400`.
+
+#### Đầu vào (JSON)
+
+| Trường | Kiểu | Bắt buộc | Ý nghĩa |
+|--------|------|----------|---------|
+| `address` | string | không\* | Tên tỉnh/TP cũ đúng (vd. `"Tỉnh Vĩnh Phúc"`, `"Vĩnh Phúc"`) |
+| `legacyProvinceCode` | string | không\* | Mã tỉnh cũ (vd. `"26"`) |
+
+\* Cần `address` **hoặc** `legacyProvinceCode`.
+
+```json
+{ "address": "Tỉnh Vĩnh Phúc" }
+```
+
+#### Đầu ra
+
+Object tỉnh/TP **mới** tương ứng:
+
+| Trường | Kiểu | Ý nghĩa |
+|--------|------|---------|
+| `code` | string | Mã tỉnh/TP mới |
+| `name` | string | Tên ngắn |
+| `full_name` | string | Tên đầy đủ |
+| `prefix` | string\|null | `Tỉnh` / `Thành phố` |
+
+```json
+{
+  "code": "25",
+  "name": "Phú Thọ",
+  "full_name": "Tỉnh Phú Thọ",
+  "prefix": "Tỉnh"
+}
+```
+
+**Lỗi:** `400` thiếu input / tên tỉnh không exact; `404` không có mapping.
+
 ### `POST /api/v1/convert/batch`
 
 Convert hàng loạt từ file CSV (`multipart/form-data`, field tên `file`).
@@ -505,6 +550,7 @@ Tìm xã/phường chứa điểm.
 | Dropdown tỉnh/huyện/xã cũ | `/legacy/...` |
 | Chỉ tách cấu trúc từ chuỗi | `/parse` |
 | Đã có mã cũ, cần mã mới | `/convert` |
+| Chỉ cần tỉnh/TP cũ → tỉnh mới (exact) | `/convert/province` |
 | Free-text không biết mới hay cũ | `/resolve` hoặc `/resolve/compact` |
 | Client chỉ cần hiển thị địa chỉ mới | `/resolve/compact` |
 | Tọa độ → đơn vị hành chính | `/gis/contains` |

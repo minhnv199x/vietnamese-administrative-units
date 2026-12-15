@@ -48,15 +48,38 @@ public final class TextNormalizer {
     }
 
     public static String replaceFromRight(String text, String old, String replacement) {
+        if (text == null) return null;
+        if (old == null || old.isEmpty()) return text.trim();
         int pos = text.lastIndexOf(old);
         if (pos < 0) return text.trim();
         return (text.substring(0, pos) + replacement + text.substring(pos + old.length())).trim();
     }
 
+    /**
+     * Removes {@code old} (matched on a diacritic-stripped view of {@code forText}) from the right,
+     * preserving accented characters in {@code forText}. Does not borrow indices from {@code searchText},
+     * which may drift in length (e.g. temporary placeholders).
+     */
     public static String replaceFromRight(String searchText, String old, String replacement, String forText) {
-        int pos = searchText.lastIndexOf(old);
-        if (pos < 0) return forText.trim();
-        return (forText.substring(0, pos) + replacement + forText.substring(pos + old.length())).trim();
+        if (forText == null) return null;
+        if (old == null || old.isEmpty()) return forText.trim();
+
+        String forNorm = removeDiacritics(forText);
+        int pos = forNorm.lastIndexOf(old);
+        if (pos >= 0 && pos + old.length() <= forText.length()) {
+            return (forText.substring(0, pos) + replacement + forText.substring(pos + old.length())).trim();
+        }
+
+        // Fallback when forText cannot be aligned by its own normalized form
+        if (searchText != null
+                && searchText.length() == forText.length()) {
+            int aligned = searchText.lastIndexOf(old);
+            if (aligned >= 0 && aligned + old.length() <= forText.length()) {
+                return (forText.substring(0, aligned) + replacement
+                        + forText.substring(aligned + old.length())).trim();
+            }
+        }
+        return forText.trim();
     }
 
     public static String extractStreet(String address, String addressKey, String highestLevelKeyword) {

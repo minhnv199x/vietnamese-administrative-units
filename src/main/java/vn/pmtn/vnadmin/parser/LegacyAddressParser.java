@@ -9,6 +9,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class LegacyAddressParser {
 
+    /** Same-length placeholder so addressKey stays aligned with addressKeyAccented. */
+    private static final char HIDDEN_PLACEHOLDER_CHAR = '\u0001';
+
     private final ParserDataStore store;
 
     public LegacyAddressParser(ParserDataStore store) {
@@ -76,7 +79,9 @@ public class LegacyAddressParser {
                 Pattern hiddenPat = Pattern.compile(String.join("|", hidden), Pattern.CASE_INSENSITIVE);
                 tmpHiddenKeyword = ParserDataStore.findRightmostMatch(hiddenPat, addressKey);
                 if (tmpHiddenKeyword != null) {
-                    addressKey = addressKey.replace(tmpHiddenKeyword, "TMP_HIDDEN_KEYWORD");
+                    // Same-length placeholder keeps addressKey aligned with addressKeyAccented
+                    addressKey = TextNormalizer.replaceFromRight(
+                            addressKey, tmpHiddenKeyword, hiddenPlaceholder(tmpHiddenKeyword));
                 }
             }
 
@@ -98,7 +103,7 @@ public class LegacyAddressParser {
                     addressKeyAccented = TextNormalizer.replaceFromRight(addressKey, divKw, "", addressKeyAccented);
                     addressKey = TextNormalizer.replaceFromRight(addressKey, divKw, "");
                     if (tmpHiddenKeyword != null) {
-                        addressKey = addressKey.replace("TMP_HIDDEN_KEYWORD", tmpHiddenKeyword);
+                        addressKey = restoreHiddenKeyword(addressKey, tmpHiddenKeyword);
                         tmpHiddenKeyword = null;
                     }
                     districtKey = resolveDividedDistrict(provinceDivided.path(divKey).path("districts"), addressKey);
@@ -107,7 +112,7 @@ public class LegacyAddressParser {
                 String divKey = districtKey;
                 districtKey = null;
                 if (tmpHiddenKeyword != null) {
-                    addressKey = addressKey.replace("TMP_HIDDEN_KEYWORD", tmpHiddenKeyword);
+                    addressKey = restoreHiddenKeyword(addressKey, tmpHiddenKeyword);
                     tmpHiddenKeyword = null;
                 }
                 districtKey = resolveDividedDistrict(provinceDivided.path(divKey).path("districts"), addressKey);
@@ -127,7 +132,7 @@ public class LegacyAddressParser {
 
         if (level == 3 && districtKey != null && provinceKey != null) {
             if (tmpHiddenKeyword != null) {
-                addressKey = addressKey.replace("TMP_HIDDEN_KEYWORD", tmpHiddenKeyword);
+                addressKey = restoreHiddenKeyword(addressKey, tmpHiddenKeyword);
             }
             JsonNode noAcc = root.path("DICT_PROVINCE_DISTRICT_WARD_NO_ACCENTED").path(provinceKey).path(districtKey);
             JsonNode acc = root.path("DICT_PROVINCE_DISTRICT_WARD_ACCENTED").path(provinceKey).path(districtKey);
@@ -165,6 +170,14 @@ public class LegacyAddressParser {
             unit.setStreet(TextNormalizer.extractStreet(normalized, addressKey, wardKeyword));
         }
         return unit;
+    }
+
+    private static String hiddenPlaceholder(String keyword) {
+        return String.valueOf(HIDDEN_PLACEHOLDER_CHAR).repeat(keyword.length());
+    }
+
+    private static String restoreHiddenKeyword(String addressKey, String keyword) {
+        return addressKey.replace(hiddenPlaceholder(keyword), keyword);
     }
 
     private String resolveDividedDistrict(JsonNode districts, String addressKey) {
