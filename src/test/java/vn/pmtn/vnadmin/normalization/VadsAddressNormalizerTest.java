@@ -511,6 +511,20 @@ class VadsAddressNormalizerTest {
     }
 
     @Test
+    void towerCodeClusterCt1AIsNotSplit() {
+        NormalizationResult r = normalize(
+                "NHÀ CT1 A, P 811, ĐƠN NGUYÊN 2 ĐÔ THỊ ĐỊNH CÔNG", LANG);
+        assertThat(r.normalizedDetailAddress()).doesNotContain(", A");
+        // Accept "Nhà CT1 A" or "Nhà CT1A" as one building cluster
+        assertThat(r.components().stream()
+                .filter(c -> c.type() == ComponentType.BUILDING)
+                .map(c -> c.value().replace(" ", ""))
+                .anyMatch(v -> v.equalsIgnoreCase("CT1A"))).isTrue();
+        assertThat(types(r)).contains(ComponentType.ROOM, ComponentType.STAIRCASE);
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Tòa Đô Thị");
+    }
+
+    @Test
     void houseNumberWithVillaLotCodeIsSplit() {
         NormalizationResult r = normalize("SỐ 52BT4 KĐT VĂN QUÁN", LANG);
         assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 52, Biệt thự BT4, Khu đô thị Văn Quán");

@@ -41,6 +41,10 @@ public class VadsComponentRecognizer {
             Pattern.compile("^(\\d+[A-Z]?)((BT|LK)\\d+[A-Z]?(?:[-.]\\d+[A-Z]?)?)$");
     private static final Pattern APARTMENT_CODE = Pattern.compile("^[A-Z]{1,2}\\d{3,4}[A-Z]?$");
     private static final Pattern APARTMENT_NUMBER = Pattern.compile("^\\d{3,4}[A-Z]?$");
+    /** Tower codes like {@code CT1}/{@code HH12} that may still accept a trailing letter cluster ({@code CT1 A}). */
+    private static final Pattern BUILDING_CODE_NEEDS_LETTER_TAIL =
+            Pattern.compile("^[A-Z]{1,3}\\d+$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SINGLE_LATIN_LETTER = Pattern.compile("^[A-Za-z]$");
     /** Folded keyword texts that mark a medical / clinical address (P-code → Phòng, not Căn hộ). */
     private static final Set<String> MEDICAL_KEYWORD_FOLDS = Stream.of(
                     "benh vien da khoa", "benh vien", "phong kham da khoa", "phong kham",
@@ -89,7 +93,7 @@ public class VadsComponentRecognizer {
             Segment segment = segments.get(s);
             List<Object> produced = new ArrayList<>();
             if (segment.isFree()) {
-                produced.addAll(fromFreeSpan(run, segment, previousComponent));
+                produced.addAll(fromFreeSpan(run, segment, previousComponent, components));
             } else if (items[s] != null) {
                 produced.add(items[s]);
             } else {
@@ -125,6 +129,7 @@ public class VadsComponentRecognizer {
         splitHouseNumberLotCode(run, components);
         reclassifyUnitCodeBesideNamedTower(components);
         reclassifyHouseNumberBeforeTowerCode(components);
+        mergeBuildingCodeLetterTail(run, components, unresolved);
         return new RecognitionResult(List.copyOf(components), List.copyOf(unresolved), List.copyOf(run.warnings));
     }
 
@@ -247,7 +252,8 @@ public class VadsComponentRecognizer {
                 List.copyOf(candidates));
     }
 
-    private List<Object> fromFreeSpan(Run run, Segment segment, RecognizedComponent previousComponent) {
+    private List<Object> fromFreeSpan(Run run, Segment segment, RecognizedComponent previousComponent,
+                                      List<RecognizedComponent> alreadyRecognized) {
         List<Object> out = new ArrayList<>();
         int a = segment.valueStart();
         int b = segment.valueEnd();
@@ -393,6 +399,10 @@ public class VadsComponentRecognizer {
         } else if (context != null && context.isBuildingInternal()) {
             if (hasInnerNumberBoundary(run.tokens, a, b)) {
                 out.add(boundaryAmbiguous(run, a, b));
+            } else if (hasType(alreadyRecognized, ComponentType.BUILDING)) {
+                // Room/staircase already co-occur with a building: leftover name is the complex, not another Tòa.
+                out.add(component(run, ComponentType.URBAN_AREA, "", formatName(run, a, b, false),
+                        a, b, ComponentSource.CONTEXT_INFERENCE));
             } else {
                 run.warnings.add(VadsWarning.of(WarningCode.BUILDING_UNVERIFIED, FIELD, slice(run, a, b)));
                 out.add(component(run, ComponentType.BUILDING, rules.component(ComponentType.BUILDING).label(),
@@ -685,6 +695,64 @@ public class VadsComponentRecognizer {
         String label = rules.component(ComponentType.UNIT).label();
         return new RecognizedComponent(ComponentType.UNIT, label, c.value(), label + " " + c.value(), c.raw(),
                 c.rawValue(), c.rawStart(), c.rawEnd(), ComponentSource.CONTEXT_INFERENCE, c.inputIndex());
+    }
+
+    /**
+     * {@code NHÀ CT1 A} → one BUILDING {@code CT1 A} (spacing preserved from the raw slice). Merges a trailing
+     * single Latin letter that was left as a free token after a digit-ending tower code.
+     */
+    private void mergeBuildingCodeLetterTail(Run run, List<RecognizedComponent> components,
+                                             List<UnresolvedComponent> unresolved) {
+        for (int i = 0; i < components.size(); i++) {
+            RecognizedComponent building = components.get(i);
+            if (building.type() != ComponentType.BUILDING) continue;
+            String code = building.value().replace(" ", "");
+            if (!BUILDING_CODE_NEEDS_LETTER_TAIL.matcher(code).matches()) continue;
+            int letterToken = exclusiveEndToken(run, building);
+            if (letterToken < 0 || letterToken >= run.tokens.size()) continue;
+            Token letter = run.tokens.get(letterToken);
+            if (letter.separator() || !SINGLE_LATIN_LETTER.matcher(letter.bare()).matches()) continue;
+            // Same comma segment only: no separator token between code and letter.
+            int codeToken = letterToken - 1;
+            if (codeToken < 0) continue;
+
+            String letterValue = letter.bare().toUpperCase(Locale.ROOT);
+            boolean spaced = letter.start() > run.tokens.get(codeToken).end();
+            String newValue = spaced ? building.value() + " " + letterValue : building.value() + letterValue;
+            String text = building.label().isEmpty() ? newValue : building.label() + " " + newValue;
+            int newRawEnd = run.text.rawEnd(letter.end());
+            String newRaw = run.text.rawSlice(run.tokens.get(building.inputIndex()).start(), letter.end());
+            String newRawValue = run.text.rawSlice(run.tokens.get(codeToken).start(), letter.end());
+            components.set(i, new RecognizedComponent(building.type(), building.label(), newValue, text,
+                    newRaw, newRawValue, building.rawStart(), newRawEnd, building.source(), building.inputIndex()));
+
+            unresolved.removeIf(u -> u.inputIndex() == letterToken);
+            for (int j = components.size() - 1; j >= 0; j--) {
+                if (j == i) continue;
+                RecognizedComponent other = components.get(j);
+                if (other.inputIndex() == letterToken
+                        && SINGLE_LATIN_LETTER.matcher(other.value().replace(" ", "")).matches()) {
+                    components.remove(j);
+                }
+            }
+            return;
+        }
+    }
+
+    private static int exclusiveEndToken(Run run, RecognizedComponent c) {
+        for (int t = 0; t < run.tokens.size(); t++) {
+            if (run.text.rawEnd(run.tokens.get(t).end()) == c.rawEnd()) {
+                return t + 1;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean hasType(List<RecognizedComponent> components, ComponentType type) {
+        for (RecognizedComponent c : components) {
+            if (c.type() == type) return true;
+        }
+        return false;
     }
 
     private static String parseParkPhrase(String text) {
