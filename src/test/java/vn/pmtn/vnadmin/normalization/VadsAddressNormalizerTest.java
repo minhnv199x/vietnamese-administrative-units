@@ -501,10 +501,13 @@ class VadsAddressNormalizerTest {
     @Test
     void apartmentNumberBeforeToaKeywordIsUnit() {
         NormalizationResult r = normalize("1301 TÒA 101 USILK VĂN KHÊ", LANG);
-        assertThat(r.normalizedDetailAddress()).startsWith("Căn hộ 1301");
-        assertThat(r.normalizedDetailAddress()).contains("Tòa 101");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1301, Tòa 101, Usilk Văn Khê");
         assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà 1301");
-        assertThat(types(r)).contains(ComponentType.UNIT, ComponentType.BUILDING);
+        assertThat(types(r)).contains(ComponentType.UNIT, ComponentType.BUILDING, ComponentType.URBAN_AREA);
+        assertThat(r.components().stream().filter(c -> c.type() == ComponentType.BUILDING).map(RecognizedComponent::value))
+                .containsExactly("101");
+        assertThat(r.components().stream().filter(c -> c.type() == ComponentType.URBAN_AREA).map(RecognizedComponent::value))
+                .containsExactly("Usilk Văn Khê");
     }
 
     @Test

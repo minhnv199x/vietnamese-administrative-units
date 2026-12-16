@@ -3,6 +3,7 @@ package vn.pmtn.vnadmin.normalization.parse;
 import java.util.ArrayList;
 import java.util.List;
 import vn.pmtn.vnadmin.normalization.rules.AbbreviationRule;
+import vn.pmtn.vnadmin.normalization.rules.ComponentType;
 import vn.pmtn.vnadmin.normalization.rules.KeywordRule;
 import vn.pmtn.vnadmin.normalization.rules.ValueKind;
 import vn.pmtn.vnadmin.normalization.rules.VadsRules;
@@ -131,6 +132,12 @@ public class VadsAddressSegmenter {
                     || (anchor.abbreviation() != null && VadsPatterns.isCodeLike(first) && VadsText.containsDigit(first));
             case NAME -> false;
         };
+        // "Tòa 101 Usilk Văn Khê" → value is only "101"; remainder becomes a free span (urban/complex name).
+        if (!single && isToaBuildingKeyword(anchor)
+                && VadsPatterns.isCodeLike(first) && VadsText.containsDigit(first)
+                && isLetterNameToken(tokens, v + 1, removed)) {
+            single = true;
+        }
         if (single) {
             int end = v + 1;
             if (HouseNumberDescriptors.isHouseNumberAnchor(anchor)) {
@@ -154,6 +161,21 @@ public class VadsAddressSegmenter {
             case NUMERIC_VALUE_ONLY -> VadsText.startsWithDigit(value);
             case NEVER -> false;
         };
+    }
+
+    /** Keyword BUILDING/TOWER labeled Tòa / Tòa nhà — codes stay short; trailing letter names are not part of the tower. */
+    private static boolean isToaBuildingKeyword(AnchorMatch anchor) {
+        KeywordRule keyword = anchor.keyword();
+        if (keyword == null) return false;
+        if (keyword.type() != ComponentType.BUILDING && keyword.type() != ComponentType.TOWER) return false;
+        String label = keyword.label();
+        return "Tòa".equalsIgnoreCase(label) || "Tòa nhà".equalsIgnoreCase(label);
+    }
+
+    private static boolean isLetterNameToken(List<Token> tokens, int i, boolean[] removed) {
+        if (!isValueToken(tokens, i, removed)) return false;
+        String bare = tokens.get(i).bare();
+        return !bare.isEmpty() && Character.isLetter(bare.charAt(0));
     }
 
     private static boolean isValueToken(List<Token> tokens, int i, boolean[] removed) {
