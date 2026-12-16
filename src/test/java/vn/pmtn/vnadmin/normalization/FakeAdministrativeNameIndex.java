@@ -1,0 +1,139 @@
+package vn.pmtn.vnadmin.normalization;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import vn.pmtn.vnadmin.normalization.admin.AdminEra;
+import vn.pmtn.vnadmin.normalization.admin.AdminNameEntry;
+import vn.pmtn.vnadmin.normalization.admin.AdminNameKeys;
+import vn.pmtn.vnadmin.normalization.admin.AdminUnitLevel;
+import vn.pmtn.vnadmin.normalization.admin.AdministrativeNameIndex;
+import vn.pmtn.vnadmin.normalization.admin.SelectedAdministrativeUnit;
+
+/** Small slice of the Hà Nội / Hồ Chí Minh catalogs, keyed the same way as the production index. */
+public class FakeAdministrativeNameIndex implements AdministrativeNameIndex {
+
+    public static final SelectedAdministrativeUnit AN_KHANH = new SelectedAdministrativeUnit(
+            "09877", "An Khánh", "Xã An Khánh", "Xã", "01", "Hà Nội", "Thành phố Hà Nội", "Thành phố", "13000");
+    public static final SelectedAdministrativeUnit LANG = new SelectedAdministrativeUnit(
+            "00199", "Láng", "Phường Láng", "Phường", "01", "Hà Nội", "Thành phố Hà Nội", "Thành phố", "11500");
+    public static final SelectedAdministrativeUnit SAI_GON = new SelectedAdministrativeUnit(
+            "26734", "Sài Gòn", "Phường Sài Gòn", "Phường", "79", "Hồ Chí Minh", "Thành phố Hồ Chí Minh",
+            "Thành phố", "70000");
+    public static final SelectedAdministrativeUnit TAY_HO = new SelectedAdministrativeUnit(
+            "00091", "Tây Hồ", "Phường Tây Hồ", "Phường", "01", "Hà Nội", "Thành phố Hà Nội", "Thành phố", "12500");
+    public static final SelectedAdministrativeUnit THANH_XUAN = new SelectedAdministrativeUnit(
+            "00367", "Thanh Xuân", "Phường Thanh Xuân", "Phường", "01", "Hà Nội", "Thành phố Hà Nội", "Thành phố",
+            "11400");
+    public static final SelectedAdministrativeUnit THU_DUC = new SelectedAdministrativeUnit(
+            "26800", "Thủ Đức", "Phường Thủ Đức", "Phường", "79", "Hồ Chí Minh", "Thành phố Hồ Chí Minh",
+            "Thành phố", "71300");
+
+    public static final SelectedAdministrativeUnit HOAN_KIEM = new SelectedAdministrativeUnit(
+            "00070", "Hoàn Kiếm", "Phường Hoàn Kiếm", "Phường", "01", "Hà Nội", "Thành phố Hà Nội", "Thành phố",
+            "11000");
+    public static final SelectedAdministrativeUnit TAN_SON_HOA = new SelectedAdministrativeUnit(
+            "25960", "Tân Sơn Hòa", "Phường Tân Sơn Hòa", "Phường", "79", "Hồ Chí Minh", "Thành phố Hồ Chí Minh",
+            "Thành phố", "72100");
+    public static final SelectedAdministrativeUnit HAC_THANH = new SelectedAdministrativeUnit(
+            "14797", "Hạc Thành", "Phường Hạc Thành", "Phường", "38", "Thanh Hóa", "Tỉnh Thanh Hóa", "Tỉnh", "40000");
+    public static final SelectedAdministrativeUnit DAI_THANH = new SelectedAdministrativeUnit(
+            "00664", "Đại Thanh", "Xã Đại Thanh", "Xã", "01", "Hà Nội", "Thành phố Hà Nội", "Thành phố", "10000");
+
+    public static final Map<String, SelectedAdministrativeUnit> SELECTED = Map.of(
+            "AN_KHANH", AN_KHANH, "LANG", LANG, "SAI_GON", SAI_GON, "TAY_HO", TAY_HO, "THANH_XUAN", THANH_XUAN,
+            "THU_DUC", THU_DUC, "HOAN_KIEM", HOAN_KIEM, "TAN_SON_HOA", TAN_SON_HOA, "HAC_THANH", HAC_THANH,
+            "DAI_THANH", DAI_THANH);
+
+    private final Map<String, List<AdminNameEntry>> entries = new HashMap<>();
+
+    public FakeAdministrativeNameIndex() {
+        current(AdminUnitLevel.PROVINCE, "01", "01", "Thành phố Hà Nội", "Hà Nội");
+        current(AdminUnitLevel.PROVINCE, "79", "79", "Thành phố Hồ Chí Minh", "Hồ Chí Minh");
+        current(AdminUnitLevel.PROVINCE, "48", "48", "Thành phố Đà Nẵng", "Đà Nẵng");
+        current(AdminUnitLevel.WARD, "09877", "01", "Xã An Khánh", "An Khánh");
+        current(AdminUnitLevel.WARD, "00199", "01", "Phường Láng", "Láng");
+        current(AdminUnitLevel.WARD, "00004", "01", "Phường Ba Đình", "Ba Đình");
+        current(AdminUnitLevel.WARD, "26734", "79", "Phường Sài Gòn", "Sài Gòn");
+        current(AdminUnitLevel.WARD, "26740", "79", "Phường Bến Thành", "Bến Thành");
+        current(AdminUnitLevel.WARD, "00091", "01", "Phường Tây Hồ", "Tây Hồ");
+        current(AdminUnitLevel.WARD, "00367", "01", "Phường Thanh Xuân", "Thanh Xuân");
+        current(AdminUnitLevel.WARD, "26800", "79", "Phường Thủ Đức", "Thủ Đức");
+
+        legacy(AdminUnitLevel.PROVINCE, "01", "01", "Thành phố Hà Nội", "Hà Nội");
+        legacy(AdminUnitLevel.PROVINCE, "79", "79", "Thành phố Hồ Chí Minh", "Hồ Chí Minh");
+        legacy(AdminUnitLevel.PROVINCE, "74", "74", "Tỉnh Bình Dương", "Bình Dương");
+        legacy(AdminUnitLevel.DISTRICT, "006", "01", "Quận Đống Đa", "Đống Đa");
+        legacy(AdminUnitLevel.DISTRICT, "001", "01", "Quận Ba Đình", "Ba Đình");
+        legacy(AdminUnitLevel.DISTRICT, "274", "01", "Huyện Hoài Đức", "Hoài Đức");
+        legacy(AdminUnitLevel.DISTRICT, "003", "01", "Quận Tây Hồ", "Tây Hồ");
+        legacy(AdminUnitLevel.DISTRICT, "009", "01", "Quận Thanh Xuân", "Thanh Xuân");
+        legacy(AdminUnitLevel.DISTRICT, "769", "79", "Thành phố Thủ Đức", "Thủ Đức");
+        legacy(AdminUnitLevel.DISTRICT, "760", "79", "Quận 1", "Quận 1");
+        legacy(AdminUnitLevel.DISTRICT, "771", "79", "Quận 10", "Quận 10");
+        legacy(AdminUnitLevel.WARD, "00235", "01", "Phường Láng Hạ", "Láng Hạ");
+        legacy(AdminUnitLevel.WARD, "00031", "01", "Phường Thành Công", "Thành Công");
+        legacy(AdminUnitLevel.WARD, "00229", "01", "Phường Đồng Nhân", "Đồng Nhân");
+        legacy(AdminUnitLevel.WARD, "09877", "01", "Xã An Khánh", "An Khánh");
+        legacy(AdminUnitLevel.WARD, "10606", "30", "Xã Đa Sỹ", "Đa Sỹ");
+        legacy(AdminUnitLevel.WARD, "10570", "30", "Phường Tân Hưng", "Tân Hưng");
+        legacy(AdminUnitLevel.WARD, "26740", "79", "Phường Bến Nghé", "Bến Nghé");
+        legacy(AdminUnitLevel.WARD, "27199", "79", "Phường 15", "Phường 15");
+
+        current(AdminUnitLevel.WARD, "00070", "01", "Phường Hoàn Kiếm", "Hoàn Kiếm");
+        current(AdminUnitLevel.WARD, "25960", "79", "Phường Tân Sơn Hòa", "Tân Sơn Hòa");
+        current(AdminUnitLevel.WARD, "14797", "38", "Phường Hạc Thành", "Hạc Thành");
+        current(AdminUnitLevel.PROVINCE, "38", "38", "Tỉnh Thanh Hóa", "Thanh Hóa");
+        legacy(AdminUnitLevel.PROVINCE, "38", "38", "Tỉnh Thanh Hóa", "Thanh Hóa");
+        legacy(AdminUnitLevel.DISTRICT, "002", "01", "Quận Hoàn Kiếm", "Hoàn Kiếm");
+        legacy(AdminUnitLevel.DISTRICT, "008", "01", "Quận Hoàng Mai", "Hoàng Mai");
+        legacy(AdminUnitLevel.DISTRICT, "268", "01", "Quận Hà Đông", "Hà Đông");
+        legacy(AdminUnitLevel.DISTRICT, "282", "01", "Huyện Phúc Thọ", "Phúc Thọ");
+        legacy(AdminUnitLevel.DISTRICT, "766", "79", "Quận Tân Bình", "Tân Bình");
+        legacy(AdminUnitLevel.DISTRICT, "385", "38", "Huyện Quan Hóa", "Quan Hóa");
+        legacy(AdminUnitLevel.WARD, "00037", "01", "Phường Lý Thái Tổ", "Lý Thái Tổ");
+        legacy(AdminUnitLevel.WARD, "00226", "01", "Phường Khâm Thiên", "Khâm Thiên");
+        legacy(AdminUnitLevel.WARD, "00271", "01", "Phường Phố Huế", "Phố Huế");
+        legacy(AdminUnitLevel.WARD, "00103", "01", "Phường Liễu Giai", "Liễu Giai");
+        legacy(AdminUnitLevel.WARD, "09550", "01", "Phường Văn Quán", "Văn Quán");
+        current(AdminUnitLevel.WARD, "00664", "01", "Xã Đại Thanh", "Đại Thanh");
+        legacy(AdminUnitLevel.WARD, "00640", "01", "Xã Đại Thanh", "Đại Thanh");
+        legacy(AdminUnitLevel.WARD, "00064", "01", "Phường Hồng Hà", "Hồng Hà");
+        legacy(AdminUnitLevel.WARD, "00655", "01", "Xã Tứ Hiệp", "Tứ Hiệp");
+        legacy(AdminUnitLevel.WARD, "26992", "79", "Phường 2", "Phường 2");
+        legacy(AdminUnitLevel.WARD, "14800", "38", "Phường Lam Sơn", "Lam Sơn");
+    }
+
+    // Hải Dương (30) merged into area touching Bắc Ninh/Hải Phòng selections in samples — map via 01/79 for tests
+    // by also listing 30 under Hà Nội legacy set when needed.
+
+    @Override
+    public List<AdminNameEntry> find(String lookupKey) {
+        return entries.getOrDefault(lookupKey, List.of());
+    }
+
+    @Override
+    public Set<String> legacyProvinceCodesOf(String currentProvinceCode) {
+        return switch (currentProvinceCode) {
+            case "01" -> Set.of("01", "30");
+            case "79" -> Set.of("79", "74", "77");
+            default -> Set.of(currentProvinceCode);
+        };
+    }
+
+    private void current(AdminUnitLevel level, String code, String provinceCode, String fullName, String shortName) {
+        add(new AdminNameEntry(level, AdminEra.CURRENT, code, provinceCode, fullName), fullName, shortName);
+    }
+
+    private void legacy(AdminUnitLevel level, String code, String provinceCode, String fullName, String shortName) {
+        add(new AdminNameEntry(level, AdminEra.LEGACY, code, provinceCode, fullName), fullName, shortName);
+    }
+
+    private void add(AdminNameEntry entry, String fullName, String shortName) {
+        for (String key : AdminNameKeys.catalogKeys(fullName, shortName)) {
+            entries.computeIfAbsent(key, k -> new ArrayList<>()).add(entry);
+        }
+    }
+}

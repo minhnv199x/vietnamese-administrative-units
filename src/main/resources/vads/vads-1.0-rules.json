@@ -1,0 +1,307 @@
+{
+  "standard": "VADS",
+  "standardVersion": "1.0",
+  "rulesVersion": "1.0.13",
+  "country": "Việt Nam",
+  "includeCountryInAddress": false,
+  "stopWords": ["tại", "gần", "đối diện", "kề", "cách", "at", "near", "opposite"],
+  "components": [
+    {
+      "type": "UNIT", "order": 10, "label": "Căn hộ", "valueKind": "CODE",
+      "keywords": [
+        { "text": "căn hộ", "suffixAllowed": true }, { "text": "căn" },
+        { "text": "apartment", "label": "Căn hộ", "suffixAllowed": true },
+        { "text": "flat", "label": "Căn hộ", "suffixAllowed": true }
+      ]
+    },
+    {
+      "type": "ROOM", "order": 20, "label": "Phòng", "valueKind": "CODE",
+      "keywords": [ { "text": "phòng" }, { "text": "room", "label": "Phòng" } ]
+    },
+    {
+      "type": "BED", "order": 22, "label": "Giường", "valueKind": "CODE",
+      "keywords": [
+        { "text": "giường số", "label": "Giường" },
+        { "text": "giuong so", "label": "Giường" },
+        { "text": "giường" },
+        { "text": "giuong", "label": "Giường" }
+      ]
+    },
+    {
+      "type": "KIOSK", "order": 25, "label": "Ki-ốt", "valueKind": "CODE",
+      "keywords": [ { "text": "ki-ốt" }, { "text": "kiốt" }, { "text": "ki ốt" }, { "text": "kiosk", "label": "Ki-ốt" }, { "text": "kiot", "label": "Ki-ốt" } ]
+    },
+    {
+      "type": "FLOOR", "order": 30, "label": "Tầng", "valueKind": "CODE",
+      "keywords": [ { "text": "tầng", "suffixAllowed": true }, { "text": "lầu", "label": "Lầu", "suffixAllowed": true }, { "text": "floor", "label": "Tầng", "suffixAllowed": true } ]
+    },
+    {
+      "type": "STAIRCASE", "order": 40, "label": "Cầu thang", "valueKind": "CODE",
+      "keywords": [ { "text": "cầu thang" }, { "text": "đơn nguyên", "label": "Đơn nguyên" } ]
+    },
+    {
+      "type": "BLOCK", "order": 50, "label": "Khối", "valueKind": "CODE",
+      "keywords": [
+        { "text": "khối nhà", "label": "Khối nhà" }, { "text": "khối" }, { "text": "block", "label": "Khối" },
+        { "text": "dãy", "label": "Dãy", "valueKind": "NUMBER_OR_NAME" }
+      ]
+    },
+    {
+      "type": "HOUSE_NUMBER", "order": 55, "label": "Số nhà", "valueKind": "CODE",
+      "keywords": [
+        { "text": "số nhà" }, { "text": "nhà số", "label": "Số nhà" }, { "text": "số", "label": "Số nhà" }
+      ]
+    },
+    {
+      "type": "VILLA", "order": 60, "label": "Biệt thự", "valueKind": "CODE",
+      "keywords": [ { "text": "biệt thự" } ]
+    },
+    {
+      "type": "TOWNHOUSE", "order": 65, "label": "Liền kề", "valueKind": "CODE",
+      "keywords": [ { "text": "nhà liền kề", "label": "Nhà liền kề" }, { "text": "liền kề" } ]
+    },
+    {
+      "type": "PLOT", "order": 70, "label": "Lô", "valueKind": "CODE",
+      "keywords": [ { "text": "lô đất", "label": "Lô đất" }, { "text": "lô" }, { "text": "thửa đất", "label": "Thửa đất" } ]
+    },
+    {
+      "type": "TOWER", "order": 80, "label": "Tháp", "valueKind": "NAME",
+      "keywords": [
+        { "text": "tòa tháp", "label": "Tòa tháp" }, { "text": "tháp" },
+        { "text": "tower", "label": "Tòa tháp", "suffixAllowed": true }
+      ]
+    },
+    {
+      "type": "BUILDING", "order": 85, "label": "Tòa", "valueKind": "NAME",
+      "keywords": [
+        { "text": "tòa nhà", "label": "Tòa nhà" }, { "text": "tòa" },
+        { "text": "nhà", "label": "Nhà", "valueKind": "CODE" },
+        { "text": "chung cư", "label": "Chung cư" },
+        { "text": "sảnh", "label": "Sảnh", "valueKind": "NUMBER_OR_NAME" },
+        { "text": "cổng", "label": "Cổng", "valueKind": "NUMBER_OR_NAME" },
+        { "text": "building", "label": "Tòa nhà", "suffixAllowed": true },
+        { "text": "plaza", "label": "Tòa nhà", "suffixAllowed": true, "prefixAllowed": false },
+        { "text": "residence", "label": "Tòa nhà", "suffixAllowed": true, "prefixAllowed": false }
+      ]
+    },
+    {
+      "type": "ORGANIZATION", "order": 90, "label": "", "valueKind": "NAME", "preserveKeywordText": true,
+      "keywords": [
+        { "text": "bệnh viện đa khoa", "segmentStartOnly": true },
+        { "text": "bệnh viện", "segmentStartOnly": true },
+        { "text": "phòng khám đa khoa", "segmentStartOnly": true },
+        { "text": "phòng khám", "segmentStartOnly": true },
+        { "text": "trung tâm y tế", "segmentStartOnly": true },
+        { "text": "trạm y tế", "segmentStartOnly": true },
+        { "text": "nha khoa", "segmentStartOnly": true },
+        { "text": "khoa", "segmentStartOnly": false },
+        { "text": "nhà thuốc", "segmentStartOnly": true },
+        { "text": "bác sĩ", "segmentStartOnly": true },
+        { "text": "vinmec", "segmentStartOnly": true },
+        { "text": "nhà văn hóa", "segmentStartOnly": true },
+        { "text": "nha van hoa", "label": "Nhà văn hóa", "segmentStartOnly": true },
+        { "text": "công an", "segmentStartOnly": true },
+        { "text": "trường đại học", "segmentStartOnly": true },
+        { "text": "trường cao đẳng", "segmentStartOnly": true },
+        { "text": "trường trung học", "segmentStartOnly": true },
+        { "text": "trường thpt", "segmentStartOnly": true },
+        { "text": "trường thcs", "segmentStartOnly": true },
+        { "text": "trường tiểu học", "segmentStartOnly": true },
+        { "text": "trường mầm non", "segmentStartOnly": true },
+        { "text": "trường mần non", "label": "Trường mầm non", "segmentStartOnly": true },
+        { "text": "học viện", "segmentStartOnly": true },
+        { "text": "đại học", "segmentStartOnly": true },
+        { "text": "cơ sở", "segmentStartOnly": true },
+        { "text": "công ty", "segmentStartOnly": true },
+        { "text": "văn phòng", "segmentStartOnly": true },
+        { "text": "chợ", "segmentStartOnly": true },
+        { "text": "siêu thị", "segmentStartOnly": true },
+        { "text": "trung tâm thương mại", "segmentStartOnly": true },
+        { "text": "ngân hàng", "segmentStartOnly": true },
+        { "text": "ủy ban nhân dân", "segmentStartOnly": true },
+        { "text": "ubnd", "segmentStartOnly": true },
+        { "text": "nhà máy", "segmentStartOnly": true },
+        { "text": "xí nghiệp", "segmentStartOnly": true },
+        { "text": "cửa hàng", "segmentStartOnly": true },
+        { "text": "quán cafe", "segmentStartOnly": true },
+        { "text": "quán cà phê", "segmentStartOnly": true },
+        { "text": "quan cafe", "label": "Quán cafe", "segmentStartOnly": true },
+        { "text": "cafe", "label": "Cafe", "segmentStartOnly": true },
+        { "text": "khách sạn", "segmentStartOnly": true },
+        { "text": "bưu điện", "segmentStartOnly": true }
+      ]
+    },
+    {
+      "type": "LANE", "order": 110, "label": "Ngách", "valueKind": "NUMBER_OR_NAME",
+      "keywords": [ { "text": "ngách" }, { "text": "hẻm", "label": "Hẻm" } ]
+    },
+    {
+      "type": "ALLEY", "order": 120, "label": "Ngõ", "valueKind": "NUMBER_OR_NAME",
+      "keywords": [ { "text": "ngõ" }, { "text": "kiệt", "label": "Kiệt" } ]
+    },
+    {
+      "type": "KILOMETER_MARKER", "order": 125, "label": "Km", "valueKind": "CODE",
+      "keywords": [ { "text": "cây số", "label": "Km" } ]
+    },
+    {
+      "type": "STREET", "order": 130, "label": "Đường", "valueKind": "NAME",
+      "keywords": [
+        { "text": "đường" },
+        { "text": "phố", "label": "Phố", "foldMatch": "NEVER" },
+        { "text": "đại lộ", "label": "Đại lộ" },
+        { "text": "quốc lộ", "label": "Quốc lộ" },
+        { "text": "tỉnh lộ", "label": "Tỉnh lộ" },
+        { "text": "đường tỉnh", "label": "Đường tỉnh" },
+        { "text": "đường huyện", "label": "Đường huyện" },
+        { "text": "đường liên xã", "label": "Đường liên xã" },
+        { "text": "đường cao tốc", "label": "Đường cao tốc" }
+      ]
+    },
+    {
+      "type": "RESIDENTIAL_GROUP", "order": 140, "label": "Tổ dân phố", "valueKind": "NUMBER_OR_NAME",
+      "keywords": [ { "text": "tổ dân phố" }, { "text": "tổ", "label": "Tổ" }, { "text": "khu phố", "label": "Khu phố" }, { "text": "tiểu khu", "label": "Tiểu khu" } ]
+    },
+    {
+      "type": "HAMLET", "order": 150, "label": "Thôn", "valueKind": "NUMBER_OR_NAME",
+      "keywords": [
+        { "text": "thôn" }, { "text": "xóm", "label": "Xóm" }, { "text": "ấp", "label": "Ấp" },
+        { "text": "bản", "label": "Bản" }, { "text": "buôn", "label": "Buôn" }, { "text": "sóc", "label": "Sóc" },
+        { "text": "làng", "label": "Làng" }, { "text": "khóm", "label": "Khóm" }
+      ]
+    },
+    {
+      "type": "RESIDENTIAL_AREA", "order": 160, "label": "Khu dân cư", "valueKind": "NAME",
+      "keywords": [
+        { "text": "khu dân cư" }, { "text": "khu tái định cư", "label": "Khu tái định cư" },
+        { "text": "khu tập thể", "label": "Khu tập thể" }, { "text": "khu tt", "label": "Khu tập thể" },
+        { "text": "khu nhà ở", "label": "Khu nhà ở" },
+        { "text": "khu chung cư", "label": "Khu chung cư" }, { "text": "khu cc", "label": "Khu chung cư" }
+      ]
+    },
+    {
+      "type": "SUBDIVISION", "order": 165, "label": "Phân khu", "valueKind": "NAME",
+      "keywords": [ { "text": "phân khu" }, { "text": "khu", "label": "Khu", "valueKind": "SHORT_CODE" } ]
+    },
+    {
+      "type": "URBAN_AREA", "order": 170, "label": "Khu đô thị", "valueKind": "NAME",
+      "keywords": [
+        { "text": "khu đô thị mới", "label": "Khu đô thị mới" }, { "text": "khu đô thị" },
+        { "text": "khu đtm", "label": "Khu đô thị mới" }, { "text": "khu đt", "label": "Khu đô thị" }
+      ]
+    },
+    {
+      "type": "INDUSTRIAL_ZONE", "order": 180, "label": "Khu công nghiệp", "valueKind": "NAME",
+      "keywords": [
+        { "text": "khu công nghiệp" },
+        { "text": "khu cn", "label": "Khu công nghiệp" },
+        { "text": "cụm công nghiệp", "label": "Cụm công nghiệp" },
+        { "text": "cụm cn", "label": "Cụm công nghiệp" },
+        { "text": "cụm tiểu thủ công nghiệp", "label": "Cụm tiểu thủ công nghiệp" },
+        { "text": "khu chế xuất", "label": "Khu chế xuất" },
+        { "text": "khu kinh tế", "label": "Khu kinh tế" },
+        { "text": "khu công nghệ cao", "label": "Khu công nghệ cao" }
+      ]
+    },
+    {
+      "type": "FUNCTIONAL_ZONE", "order": 185, "label": "Khu chức năng", "valueKind": "NAME",
+      "keywords": [
+        { "text": "khu thương mại", "label": "Khu thương mại" },
+        { "text": "khu du lịch", "label": "Khu du lịch" },
+        { "text": "khu nghỉ dưỡng", "label": "Khu nghỉ dưỡng" }
+      ]
+    },
+    {
+      "type": "LANDMARK", "order": 190, "label": "", "valueKind": "NAME",
+      "preserveKeywordText": true, "preserveValueCase": true,
+      "keywords": [
+        { "text": "gần", "segmentStartOnly": true },
+        { "text": "đối diện", "segmentStartOnly": true },
+        { "text": "bên cạnh", "segmentStartOnly": true },
+        { "text": "cạnh", "segmentStartOnly": true },
+        { "text": "sát", "segmentStartOnly": true },
+        { "text": "phía sau", "segmentStartOnly": true },
+        { "text": "phía trước", "segmentStartOnly": true },
+        { "text": "ngã ba", "segmentStartOnly": true },
+        { "text": "ngã tư", "segmentStartOnly": true },
+        { "text": "đình", "segmentStartOnly": true }
+      ]
+    }
+  ],
+  "adminPrefixes": [
+    { "text": "phường", "level": "WARD" },
+    { "text": "xã", "level": "WARD" },
+    { "text": "đặc khu", "level": "WARD" },
+    { "text": "thị trấn", "level": "WARD" },
+    { "text": "quận", "level": "DISTRICT" },
+    { "text": "huyện", "level": "DISTRICT" },
+    { "text": "thị xã", "level": "DISTRICT" },
+    { "text": "thành phố", "level": "CITY" },
+    { "text": "tỉnh", "level": "PROVINCE" },
+    { "text": "p", "level": "WARD", "abbreviated": true },
+    { "text": "x", "level": "WARD", "abbreviated": true },
+    { "text": "đk", "level": "WARD", "abbreviated": true },
+    { "text": "tt", "level": "WARD", "abbreviated": true },
+    { "text": "q", "level": "DISTRICT", "abbreviated": true },
+    { "text": "h", "level": "DISTRICT", "abbreviated": true },
+    { "text": "tx", "level": "DISTRICT", "abbreviated": true },
+    { "text": "tp", "level": "CITY", "abbreviated": true },
+    { "text": "t", "level": "PROVINCE", "abbreviated": true }
+  ],
+  "provinceAliases": {
+    "01": [ "hn", "tp hn", "tphn" ],
+    "79": [ "hcm", "tp hcm", "tphcm", "tp hồ chí minh", "sài gòn", "sg", "hồ chí minh" ],
+    "31": [ "hp", "tp hp" ],
+    "48": [ "đà nẵng", "đn", "tp đn" ]
+  },
+  "streetLabels": [
+    {
+      "provinceCode": "01", "label": "Phố",
+      "names": [
+        "Hàng Bạc", "Hàng Bè", "Hàng Bồ", "Hàng Bông", "Hàng Buồm", "Hàng Cá",
+        "Hàng Chiếu", "Hàng Đào", "Hàng Da", "Hàng Đậu", "Hàng Đồng", "Hàng Đường",
+        "Hàng Gà", "Hàng Gai", "Hàng Giầy", "Hàng Giấy", "Hàng Hòm", "Hàng Khoai",
+        "Hàng Lược", "Hàng Mã", "Hàng Mành", "Hàng Mắm", "Hàng Muối", "Hàng Ngang",
+        "Hàng Nón", "Hàng Phèn", "Hàng Quạt", "Hàng Rươi", "Hàng Thiếc", "Hàng Thùng",
+        "Hàng Tre", "Hàng Vải", "Hàng Than", "Hàng Trống", "Hàng Gỗ", "Hàng Lọng"
+      ]
+    }
+  ],
+  "urbanAreaBrands": [
+    "vinhomes smart city",
+    "vinhome smart city",
+    "vinhomes ocean park",
+    "vinhome ocean park",
+    "vinhomes riverside",
+    "vinhome riverside",
+    "vinhome river side",
+    "vinhomes metropolis",
+    "vinhome metropolis",
+    "vinhome metropolic",
+    "vinhomes gardenia",
+    "vinhome gardenia",
+    "vinhomes greenbay",
+    "vinhome greenbay",
+    "vinhomes grand park",
+    "vinhome grand park",
+    "vinhomes symphony",
+    "vinhomes",
+    "vinhome",
+    "time city",
+    "times city",
+    "time cty",
+    "times cty",
+    "an binh city",
+    "the manor central park",
+    "the manor",
+    "pacific place",
+    "golden palace",
+    "green park",
+    "ciputra",
+    "splendora",
+    "ecopark",
+    "aqua bay",
+    "masteri",
+    "sunshine",
+    "rainbow"
+  ]
+}

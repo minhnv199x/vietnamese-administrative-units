@@ -1,0 +1,146 @@
+{
+  "standard": "VADS",
+  "standardVersion": "1.0",
+  "abbreviationsVersion": "1.0.6",
+  "entries": [
+    { "abbr": "kđt", "senses": [ { "when": "ANY", "type": "URBAN_AREA", "label": "Khu đô thị" } ] },
+    { "abbr": "kđtm", "senses": [ { "when": "ANY", "type": "URBAN_AREA", "label": "Khu đô thị mới" } ] },
+    { "abbr": "tttm", "senses": [ { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Trung tâm thương mại" } ],
+      "ambiguousWith": [ "Trung tâm thương mại" ] },
+    {
+      "abbr": "km",
+      "senses": [
+        { "when": "GLUED_CODE", "type": "KILOMETER_MARKER", "label": "Km" },
+        { "when": "NUMERIC_VALUE", "type": "KILOMETER_MARKER", "label": "Km" }
+      ],
+      "ambiguousWith": [ "Km" ]
+    },
+    { "abbr": "kdc", "senses": [ { "when": "ANY", "type": "RESIDENTIAL_AREA", "label": "Khu dân cư" } ] },
+    { "abbr": "ktđc", "senses": [ { "when": "ANY", "type": "RESIDENTIAL_AREA", "label": "Khu tái định cư" } ] },
+    { "abbr": "ktt", "senses": [ { "when": "ANY", "type": "RESIDENTIAL_AREA", "label": "Khu tập thể" } ] },
+    { "abbr": "kcn", "senses": [ { "when": "ANY", "type": "INDUSTRIAL_ZONE", "label": "Khu công nghiệp" } ] },
+    { "abbr": "ccn", "senses": [ { "when": "ANY", "type": "INDUSTRIAL_ZONE", "label": "Cụm công nghiệp" } ] },
+    { "abbr": "kcx", "senses": [ { "when": "ANY", "type": "INDUSTRIAL_ZONE", "label": "Khu chế xuất" } ] },
+    { "abbr": "kkt", "senses": [ { "when": "ANY", "type": "INDUSTRIAL_ZONE", "label": "Khu kinh tế" } ] },
+    { "abbr": "tdp", "senses": [ { "when": "ANY", "type": "RESIDENTIAL_GROUP", "label": "Tổ dân phố" } ] },
+    { "abbr": "kp", "senses": [ { "when": "ANY", "type": "RESIDENTIAL_GROUP", "label": "Khu phố" } ] },
+    {
+      "abbr": "ql",
+      "senses": [
+        { "when": "ANY", "type": "STREET", "label": "Quốc lộ" },
+        { "when": "GLUED_CODE", "type": "STREET", "label": "Quốc lộ" }
+      ],
+      "ambiguousWith": [ "Quốc lộ" ]
+    },
+    {
+      "abbr": "tl",
+      "senses": [
+        { "when": "ANY", "type": "STREET", "label": "Tỉnh lộ" },
+        { "when": "GLUED_CODE", "type": "STREET", "label": "Tỉnh lộ" }
+      ],
+      "ambiguousWith": [ "Tỉnh lộ" ]
+    },
+    {
+      "abbr": "đt",
+      "senses": [
+        { "when": "ANY", "type": "STREET", "label": "Đường tỉnh" },
+        { "when": "GLUED_CODE", "type": "STREET", "label": "Đường tỉnh" }
+      ],
+      "ambiguousWith": [ "Đường tỉnh" ]
+    },
+    { "abbr": "đl", "senses": [ { "when": "ANY", "type": "STREET", "label": "Đại lộ" } ] },
+    { "abbr": "ch", "senses": [ { "when": "SEPARATED_CODE", "type": "UNIT", "label": "Căn hộ" } ],
+      "ambiguousWith": [ "Căn hộ" ] },
+    { "abbr": "cc", "senses": [ { "when": "ANY", "type": "BUILDING", "label": "Chung cư" } ] },
+    { "abbr": "bt", "senses": [ { "when": "GLUED_CODE", "type": "VILLA", "label": "Biệt thự", "keepPrefix": true } ],
+      "ambiguousWith": [ "Biệt thự" ] },
+    {
+      "abbr": "lk",
+      "senses": [
+        { "when": "GLUED_CODE", "type": "TOWNHOUSE", "label": "Liền kề", "keepPrefix": true },
+        { "when": "SEPARATED_CODE", "type": "TOWNHOUSE", "label": "Liền kề" }
+      ],
+      "ambiguousWith": [ "Liền kề" ]
+    },
+    {
+      "abbr": "ct",
+      "senses": [
+        { "when": "GLUED_CODE", "type": "BUILDING", "label": "Tòa", "keepPrefix": true },
+        { "when": "SEPARATED_CODE", "type": "BUILDING", "label": "Tòa" }
+      ],
+      "ambiguousWith": [ "Chung cư", "Tòa" ]
+    },
+    {
+      "abbr": "sn",
+      "senses": [ { "when": "SEPARATED_CODE", "type": "HOUSE_NUMBER", "label": "Số nhà" } ],
+      "ambiguousWith": [ "Số nhà" ]
+    },
+    {
+      "abbr": "pk",
+      "senses": [ { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Phòng khám" } ],
+      "ambiguousWith": [ "Phòng khám" ]
+    },
+    {
+      "abbr": "pkđk",
+      "senses": [ { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Phòng khám đa khoa" } ],
+      "ambiguousWith": [ "Phòng khám đa khoa" ]
+    },
+    {
+      "abbr": "bv",
+      "senses": [
+        { "when": "NUMERIC_VALUE", "type": "ORGANIZATION", "label": "Bệnh viện" },
+        { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Bệnh viện" }
+      ],
+      "ambiguousWith": [ "Bệnh viện" ]
+    },
+    {
+      "abbr": "bvđk",
+      "senses": [ { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Bệnh viện đa khoa" } ],
+      "ambiguousWith": [ "Bệnh viện đa khoa" ]
+    },
+    {
+      "abbr": "ttyt",
+      "senses": [ { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Trung tâm y tế" } ],
+      "ambiguousWith": [ "Trung tâm y tế" ]
+    },
+    {
+      "abbr": "bs",
+      "senses": [ { "when": "NAME_VALUE", "type": "ORGANIZATION", "label": "Bác sĩ" } ],
+      "ambiguousWith": [ "Bác sĩ" ]
+    },
+    {
+      "abbr": "p",
+      "senses": [
+        { "when": "SEPARATED_CODE", "type": "ROOM", "label": "Phòng" },
+        { "when": "MEDICAL_CONTEXT_CODE", "type": "ROOM", "label": "Phòng" },
+        { "when": "GLUED_CODE", "type": "UNIT", "label": "Căn hộ" }
+      ],
+      "ambiguousWith": [ "Phường", "Phòng", "Căn hộ" ]
+    },
+    {
+      "abbr": "t",
+      "senses": [ { "when": "BUILDING_CONTEXT_NUMERIC", "type": "FLOOR", "label": "Tầng" } ],
+      "ambiguousWith": [ "Tỉnh", "Tầng", "Tòa" ]
+    },
+    { "abbr": "h", "senses": [], "ambiguousWith": [ "Huyện", "Hẻm" ] },
+    { "abbr": "k", "senses": [], "ambiguousWith": [ "Kiệt" ] },
+    {
+      "abbr": "tt",
+      "senses": [
+        { "when": "SEPARATED_CODE", "type": "BUILDING", "label": "TT" },
+        { "when": "NAME_VALUE", "type": "RESIDENTIAL_AREA", "label": "Khu tập thể" }
+      ],
+      "ambiguousWith": [ "Thị trấn", "Trung tâm", "Tòa", "Khu tập thể" ]
+    },
+    {
+      "abbr": "ng",
+      "senses": [ { "when": "NUMERIC_VALUE", "type": "ALLEY", "label": "Ngõ" } ],
+      "ambiguousWith": [ "Ngõ", "Nguyễn" ]
+    },
+    {
+      "abbr": "đ",
+      "senses": [ { "when": "NAME_VALUE", "type": "STREET", "label": "Đường" } ],
+      "ambiguousWith": [ "Đường", "Đông" ]
+    }
+  ]
+}
