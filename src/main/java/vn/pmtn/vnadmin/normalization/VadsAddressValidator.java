@@ -14,7 +14,8 @@ public class VadsAddressValidator {
 
     private static final String FIELD = VadsComponentRecognizer.FIELD;
 
-    public record Validation(NormalizationStatus status, List<VadsWarning> warnings) {}
+    public record Validation(NormalizationStatus status, List<VadsWarning> warnings,
+                             List<RecognizedComponent> components) {}
 
     public Validation validate(RecognitionResult result) {
         List<RecognizedComponent> components = result.components();
@@ -22,7 +23,7 @@ public class VadsAddressValidator {
 
         if (components.isEmpty() && result.unresolved().isEmpty()) {
             warnings.add(VadsWarning.of(WarningCode.DETAIL_ADDRESS_EMPTY, FIELD, null));
-            return new Validation(NormalizationStatus.UNRESOLVED, warnings);
+            return new Validation(NormalizationStatus.UNRESOLVED, warnings, List.of());
         }
 
         Map<ComponentType, Integer> counts = new EnumMap<>(ComponentType.class);
@@ -34,16 +35,21 @@ public class VadsAddressValidator {
             }
         }
 
+        List<RecognizedComponent> enriched = new ArrayList<>(components.size());
         for (RecognizedComponent c : components) {
             boolean numbered = c.type() == ComponentType.HOUSE_NUMBER || c.type() == ComponentType.LANE
                     || c.type() == ComponentType.ALLEY;
-            if (!numbered) continue;
-            if (VadsPatterns.isMalformedNumber(c.value())) {
+            if (numbered && VadsPatterns.isMalformedNumber(c.value())) {
                 warnings.add(VadsWarning.of(WarningCode.HOUSE_NUMBER_AMBIGUOUS, FIELD, c.raw()));
-            } else if (c.value().contains("/")) {
+                enriched.add(c);
+            } else if (numbered && c.value() != null && c.value().contains("/")) {
+                enriched.add(c.withStructureStatus(StructureStatus.UNRESOLVED));
                 warnings.add(VadsWarning.of(WarningCode.SLASH_STRUCTURE_UNRESOLVED, FIELD, c.raw()));
+            } else {
+                enriched.add(c);
             }
         }
+        components = List.copyOf(enriched);
 
         if (result.unresolved().isEmpty() && components.size() == 1) {
             ComponentType only = components.get(0).type();
@@ -66,6 +72,6 @@ public class VadsAddressValidator {
         } else {
             status = NormalizationStatus.NORMALIZED;
         }
-        return new Validation(status, warnings);
+        return new Validation(status, warnings, components);
     }
 }

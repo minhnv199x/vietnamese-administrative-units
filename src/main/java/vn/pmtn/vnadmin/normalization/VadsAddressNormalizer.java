@@ -90,7 +90,9 @@ public class VadsAddressNormalizer {
         warnings.addAll(recognition.warnings());
         VadsAddressValidator.Validation validation = validator.validate(recognition);
         warnings.addAll(validation.warnings());
-        VadsAddressFormatter.Formatted formatted = formatter.format(recognition, selected);
+        RecognitionResult enriched = new RecognitionResult(validation.components(), recognition.unresolved(),
+                recognition.warnings());
+        VadsAddressFormatter.Formatted formatted = formatter.format(enriched, selected);
 
         List<String> legacy = new ArrayList<>();
         for (AdminMention m : mentions) {

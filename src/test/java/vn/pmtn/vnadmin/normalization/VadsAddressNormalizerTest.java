@@ -180,6 +180,26 @@ class VadsAddressNormalizerTest {
     }
 
     @Test
+    void slashAlleyKeepsValueAndMarksStructureUnresolved() {
+        NormalizationResult r = normalize("Ngõ 84/24", LANG);
+        assertThat(r.components()).hasSize(1);
+        RecognizedComponent alley = r.components().get(0);
+        assertThat(alley.type()).isEqualTo(ComponentType.ALLEY);
+        assertThat(alley.value()).isEqualTo("84/24");
+        assertThat(alley.structureStatus()).isEqualTo(StructureStatus.UNRESOLVED);
+        assertThat(codes(r)).contains(WarningCode.SLASH_STRUCTURE_UNRESOLVED);
+    }
+
+    @Test
+    void slashHouseNumberWithStreetKeepsWholeValue() {
+        NormalizationResult r = normalize("30/83/4 Đường An Phú Đông 12", LANG);
+        assertThat(r.components().stream().filter(c -> c.type() == ComponentType.HOUSE_NUMBER)
+                .map(RecognizedComponent::value)).containsExactly("30/83/4");
+        assertThat(r.components().stream().filter(c -> c.type() == ComponentType.HOUSE_NUMBER)
+                .map(RecognizedComponent::structureStatus)).containsExactly(StructureStatus.UNRESOLVED);
+    }
+
+    @Test
     void bisSuffixKeepsCase() {
         assertThat(normalize("20bis nguyễn trãi", SAI_GON).normalizedDetailAddress())
                 .isEqualTo("Số nhà 20Bis, Nguyễn Trãi");

@@ -69,6 +69,8 @@ class AddressNormalizationServiceTest {
                 .isEqualTo("Số nhà 20, Ngõ 5, Ngõ 7, Láng Hạ, Phường Láng, Thành phố Hà Nội");
         assertThat(r.componentList()).hasSize(4);
         assertThat(((ComponentItem) r.components().get("alley")).value()).isEqualTo("5");
+        assertThat(((ComponentItem) r.components().get("alley")).structureStatus()).isNull();
+        assertThat(((ComponentItem) r.components().get("houseNumber")).structureStatus()).isNull();
         assertThat(r.components().get("houseNumberRaw")).isEqualTo("20");
         assertThat(r.components().get("ward")).isEqualTo(new AdminUnitItem("00199", "Láng", "Phường Láng", "Phường"));
         assertThat(r.components().get("postalCode")).isEqualTo("11500");
@@ -79,6 +81,21 @@ class AddressNormalizationServiceTest {
         assertThat(r.warnings()).extracting(AddressNormalizeResponse.WarningItem::code)
                 .contains("LEGACY_ADMIN_DETECTED").doesNotContain("DUPLICATE_COMPONENT");
         assertThat(r.sourceMetadata().rulesVersion()).isEqualTo(rules.rulesVersion());
+    }
+
+    @Test
+    void slashAlleyMapsStructureStatusUnresolved() {
+        givenLangWard();
+
+        AddressNormalizeResponse r = service.normalize(new AddressNormalizeRequest(
+                "Ngõ 84/24", "Ngõ 84/24, Phường Láng, Thành phố Hà Nội", "00199"));
+
+        ComponentItem alley = (ComponentItem) r.components().get("alley");
+        assertThat(alley.value()).isEqualTo("84/24");
+        assertThat(alley.structureStatus()).isEqualTo("UNRESOLVED");
+        assertThat(r.componentList().get(0).structureStatus()).isEqualTo("UNRESOLVED");
+        assertThat(r.warnings()).extracting(AddressNormalizeResponse.WarningItem::code)
+                .contains("SLASH_STRUCTURE_UNRESOLVED");
     }
 
     @Test

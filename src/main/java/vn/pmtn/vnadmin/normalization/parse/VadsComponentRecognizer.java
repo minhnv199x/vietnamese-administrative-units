@@ -568,7 +568,8 @@ public class VadsComponentRecognizer {
             String value = titleCaseWords(u.text().trim());
             RecognizedComponent sub = new RecognizedComponent(ComponentType.SUBDIVISION, label, value,
                     label.isEmpty() ? value : label + " " + value,
-                    u.text(), u.text(), u.rawStart(), u.rawEnd(), ComponentSource.CONTEXT_INFERENCE, u.inputIndex());
+                    u.text(), u.text(), u.rawStart(), u.rawEnd(), ComponentSource.CONTEXT_INFERENCE, u.inputIndex(),
+                    null);
             components.add(houseIdx, sub);
             unresolved.remove(ui);
             return;
@@ -606,7 +607,7 @@ public class VadsComponentRecognizer {
             String label = rules.component(ComponentType.BUILDING).label();
             RecognizedComponent building = new RecognizedComponent(ComponentType.BUILDING, label, parkValue,
                     label + " " + parkValue, u.text(), u.text(), u.rawStart(), u.rawEnd(),
-                    ComponentSource.PATTERN, u.inputIndex());
+                    ComponentSource.PATTERN, u.inputIndex(), null);
             components.add(unitIdx, building);
             unresolved.remove(ui);
             return;
@@ -632,9 +633,9 @@ public class VadsComponentRecognizer {
                     house.label().isEmpty() ? number : house.label() + " " + number,
                     house.raw().substring(0, house.raw().length() - lot.length()),
                     rawValue.substring(0, rawValue.length() - lot.length()),
-                    house.rawStart(), split, house.source(), house.inputIndex()));
+                    house.rawStart(), split, house.source(), house.inputIndex(), null));
             components.add(i + 1, new RecognizedComponent(lotType, lotLabel, lot, lotLabel + " " + lot, rawLot, rawLot,
-                    split, house.rawEnd(), ComponentSource.PATTERN, house.inputIndex()));
+                    split, house.rawEnd(), ComponentSource.PATTERN, house.inputIndex(), null));
             i++;
         }
     }
@@ -694,7 +695,7 @@ public class VadsComponentRecognizer {
     private RecognizedComponent asUnit(RecognizedComponent c) {
         String label = rules.component(ComponentType.UNIT).label();
         return new RecognizedComponent(ComponentType.UNIT, label, c.value(), label + " " + c.value(), c.raw(),
-                c.rawValue(), c.rawStart(), c.rawEnd(), ComponentSource.CONTEXT_INFERENCE, c.inputIndex());
+                c.rawValue(), c.rawStart(), c.rawEnd(), ComponentSource.CONTEXT_INFERENCE, c.inputIndex(), null);
     }
 
     /**
@@ -724,7 +725,8 @@ public class VadsComponentRecognizer {
             String newRaw = run.text.rawSlice(run.tokens.get(building.inputIndex()).start(), letter.end());
             String newRawValue = run.text.rawSlice(run.tokens.get(codeToken).start(), letter.end());
             components.set(i, new RecognizedComponent(building.type(), building.label(), newValue, text,
-                    newRaw, newRawValue, building.rawStart(), newRawEnd, building.source(), building.inputIndex()));
+                    newRaw, newRawValue, building.rawStart(), newRawEnd, building.source(), building.inputIndex(),
+                    building.structureStatus()));
 
             unresolved.removeIf(u -> u.inputIndex() == letterToken);
             for (int j = components.size() - 1; j >= 0; j--) {
@@ -957,7 +959,7 @@ public class VadsComponentRecognizer {
         return new RecognizedComponent(type, label == null ? "" : label, value, text,
                 run.text.rawSlice(first.start(), last.end()),
                 run.text.rawSlice(run.tokens.get(valueStart).start(), last.end()),
-                run.text.rawStart(first.start()), run.text.rawEnd(last.end()), source, start);
+                run.text.rawStart(first.start()), run.text.rawEnd(last.end()), source, start, null);
     }
 
     private static UnresolvedComponent unresolved(Run run, int start, int end, WarningCode reason,
@@ -1004,7 +1006,8 @@ public class VadsComponentRecognizer {
         return new RecognizedComponent(house.type(), label, value, text,
                 run.text.rawSlice(run.tokens.get(house.inputIndex()).start(), last.end()),
                 house.rawValue(),
-                house.rawStart(), run.text.rawEnd(last.end()), house.source(), house.inputIndex());
+                house.rawStart(), run.text.rawEnd(last.end()), house.source(), house.inputIndex(),
+                house.structureStatus());
     }
 
     /**

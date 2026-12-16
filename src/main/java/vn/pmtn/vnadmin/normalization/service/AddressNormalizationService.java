@@ -84,7 +84,8 @@ public class AddressNormalizationService {
 
     private static ComponentItem item(RecognizedComponent c) {
         return new ComponentItem(c.type().name(), c.label(), c.value(), c.text(), c.raw(), c.rawStart(), c.rawEnd(),
-                c.source().name());
+                c.source().name(),
+                c.structureStatus() == null ? null : c.structureStatus().name());
     }
 
     private static MentionItem mention(AdminMention m) {
