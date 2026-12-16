@@ -655,6 +655,7 @@ public class VadsComponentRecognizer {
      * {@code SỐ 1101 CT12 KĐT …} with no street: a 3–4 digit "số" right before a tower code is the apartment number.
      */
     private void reclassifyHouseNumberBeforeTowerCode(List<RecognizedComponent> components) {
+        // Skip when a real street chain exists; BUILDING/URBAN_AREA after the house still allow apartment inference.
         for (RecognizedComponent c : components) {
             if (c.type() == ComponentType.UNIT || c.type().isStreetChain()) return;
         }
@@ -669,10 +670,12 @@ public class VadsComponentRecognizer {
                     next = c;
                 }
             }
-            if (next == null || next.type() != ComponentType.BUILDING || !VadsPatterns.isCodeLike(next.value())
-                    || !VadsText.containsDigit(next.value())) {
-                continue;
-            }
+            if (next == null) continue;
+            boolean towerLike = next.type() == ComponentType.BUILDING || next.type() == ComponentType.TOWER;
+            boolean codeValue = VadsPatterns.isCodeLike(next.value()) && VadsText.containsDigit(next.value());
+            // Keyword label Tòa / Tòa nhà qualifies even for short codes like "101".
+            boolean toaKeyword = "Tòa".equalsIgnoreCase(next.label()) || "Tòa nhà".equalsIgnoreCase(next.label());
+            if (!towerLike || !(codeValue || toaKeyword)) continue;
             components.set(i, asUnit(house));
             return;
         }

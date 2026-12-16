@@ -499,6 +499,15 @@ class VadsAddressNormalizerTest {
     }
 
     @Test
+    void apartmentNumberBeforeToaKeywordIsUnit() {
+        NormalizationResult r = normalize("1301 TÒA 101 USILK VĂN KHÊ", LANG);
+        assertThat(r.normalizedDetailAddress()).startsWith("Căn hộ 1301");
+        assertThat(r.normalizedDetailAddress()).contains("Tòa 101");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà 1301");
+        assertThat(types(r)).contains(ComponentType.UNIT, ComponentType.BUILDING);
+    }
+
+    @Test
     void houseNumberWithVillaLotCodeIsSplit() {
         NormalizationResult r = normalize("SỐ 52BT4 KĐT VĂN QUÁN", LANG);
         assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 52, Biệt thự BT4, Khu đô thị Văn Quán");
