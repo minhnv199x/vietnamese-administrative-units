@@ -32,7 +32,8 @@ class PolicyQ1toQ10Test {
         NormalizationResult r = normalize(
                 "P308 KHOA NỘI TẦNG 3 NHÀ C BV GIAO THÔNG VẬN TẢI - ĐẾN LIÊN HỆ HC ĐIỀU DƯỠNG TRỰC");
         assertThat(r.normalizedDetailAddress()).doesNotContainIgnoringCase("Đến Liên Hệ");
-        assertThat(r.warnings().stream().map(VadsWarning::code)).contains(WarningCode.INSTRUCTION_NOISE_REMOVED);
+        assertThat(r.warnings().stream().map(VadsWarning::code)).contains(WarningCode.NON_ADDRESS_CONTENT);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
     }
 
     @Test
@@ -64,9 +65,10 @@ class PolicyQ1toQ10Test {
     }
 
     @Test
-    void q7CuoiStripSanhKeep() {
+    void q7CuoiAndSanhAccessKept() {
+        // Access phrases must stay (refactor plan §6.6); do not strip CUỐI before ngách.
         assertThat(normalize("CUỐI NGÁCH 23 NGÕ 128 ĐƯỜNG 422").normalizedDetailAddress())
-                .doesNotContainIgnoringCase("Cuối");
+                .containsIgnoringCase("Cuối");
         assertThat(normalize("SẢNH B, CHUNG CƯ BẮC HÀ").normalizedDetailAddress())
                 .contains("Sảnh B");
     }

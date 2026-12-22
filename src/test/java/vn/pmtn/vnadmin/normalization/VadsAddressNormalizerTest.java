@@ -135,6 +135,7 @@ class VadsAddressNormalizerTest {
 
         assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Lê Lợi");
         assertThat(codes(r)).contains(WarningCode.ADMIN_INPUT_CONFLICT);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
         assertThat(r.selected().wardCode()).isEqualTo("00199");
     }
 
@@ -159,7 +160,7 @@ class VadsAddressNormalizerTest {
         NormalizationResult r = normalize("Ng. Nguyễn Trãi số 5", LANG);
 
         assertThat(codes(r)).contains(WarningCode.ABBREVIATION_AMBIGUOUS);
-        assertThat(r.status()).isEqualTo(NormalizationStatus.PARTIALLY_NORMALIZED);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
         assertThat(r.normalizedDetailAddress()).contains("Ng. Nguyễn Trãi");
     }
 
@@ -363,15 +364,22 @@ class VadsAddressNormalizerTest {
     }
 
     @Test
-    void parentheticalNotesAreStripped() {
+    void parentheticalDistanceNoiseIsStrippedButAccessGoesToSideContent() {
         NormalizationResult r = normalize(
                 "CĂN HỘ 302 KHU ĐÔ THỊ TROST CITY HƯNG YÊN ( CÁCH VINHOME OCEPAK 5KM)", LANG);
         assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 302, Khu đô thị Trost City Hưng Yên");
-        assertThat(codes(r)).contains(WarningCode.PARENTHETICAL_NOTE_REMOVED);
+        assertThat(codes(r)).contains(WarningCode.NON_ADDRESS_CONTENT);
+        assertThat(r.removedContent()).isNotEmpty();
         assertThat(r.unresolved()).isEmpty();
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
 
-        assertThat(normalize("SN 14 NGÕ 108/5/9 NGHI TÀM ( ĐỐI DIỆN SN 55)", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 14, Ngõ 108/5/9, Nghi Tàm");
+        NormalizationResult access = normalize("SN 14 NGÕ 108/5/9 NGHI TÀM ( ĐỐI DIỆN SN 55)", LANG);
+        assertThat(codes(access)).contains(WarningCode.NON_ADDRESS_CONTENT);
+        assertThat(access.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
+        assertThat(access.normalizedDetailAddress()).doesNotContainIgnoringCase("đối diện");
+        assertThat(access.sideContents()).isNotEmpty();
+        assertThat(access.sideContents().get(0).text()).containsIgnoringCase("đối diện");
+        assertThat(access.sideContents().get(0).text()).contains("55");
     }
 
     @Test
@@ -404,11 +412,31 @@ class VadsAddressNormalizerTest {
     }
 
     @Test
-    void landmarkOnly() {
+    void landmarkOnlyBlocksNormalized() {
         NormalizationResult r = normalize("gần chợ Bến Thành", SAI_GON);
 
         assertThat(r.normalizedDetailAddress()).isEqualTo("Gần chợ Bến Thành");
         assertThat(codes(r)).contains(WarningCode.LANDMARK_ONLY);
+        assertThat(r.warnings().stream().filter(w -> w.code() == WarningCode.LANDMARK_ONLY))
+                .allMatch(VadsWarning::blocksNormalized);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
+        assertThat(r.components()).allMatch(c -> c.type() == ComponentType.LANDMARK);
+    }
+
+    @Test
+    void landmarkOnlyRelativeAndJunctionAreUnresolved() {
+        // Representative of eval LANDMARK_ONLY+NORMALIZED false positives — general rule, not per-address.
+        for (String detail : List.of(
+                "ĐÌNH PHÚ VINH",
+                "NGÃ BA CAO XÁ",
+                "GẦN CÂY XĂNG THẠCH BÌNH",
+                "ĐỐI DIỆN TRẠM Y TẾ PHƯỜNG ĐÔNG NGẠC")) {
+            NormalizationResult r = normalize(detail, LANG);
+            assertThat(r.status()).as(detail).isEqualTo(NormalizationStatus.UNRESOLVED);
+            assertThat(codes(r)).as(detail).contains(WarningCode.LANDMARK_ONLY);
+            assertThat(r.components()).as(detail).isNotEmpty()
+                    .allMatch(c -> c.type() == ComponentType.LANDMARK);
+        }
     }
 
     @Test
@@ -427,6 +455,7 @@ class VadsAddressNormalizerTest {
 
         assertThat(codes(r)).contains(WarningCode.FULL_ADDRESS_MISMATCH);
         assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Ngõ 5");
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
     }
 
     @Test
@@ -438,6 +467,7 @@ class VadsAddressNormalizerTest {
             assertThat(w.code()).isEqualTo(WarningCode.ADMIN_INPUT_CONFLICT);
             assertThat(w.field()).isEqualTo("fullAddress");
         });
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
     }
 
     @Test
@@ -451,10 +481,13 @@ class VadsAddressNormalizerTest {
 
     @Test
     void kilometerMarkerIsNotATower() {
+        // Unknown/unmapped "Xã Phúc Thọ" stays in the detail stream (INV-02); selected ward still comes from wardCode.
         NormalizationResult r = normalize("KM35 QL32 CỤM CN PHÚC THỌ, XÃ PHÚC THỌ HÀ NỘI", LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Km 35, Quốc lộ 32, Cụm công nghiệp Phúc Thọ");
-        assertThat(types(r)).containsExactly(ComponentType.KILOMETER_MARKER, ComponentType.STREET,
+        assertThat(r.normalizedDetailAddress())
+                .isEqualTo("Km 35, Quốc lộ 32, Cụm công nghiệp Phúc Thọ, XÃ PHÚC THỌ");
+        assertThat(types(r)).contains(ComponentType.KILOMETER_MARKER, ComponentType.STREET,
                 ComponentType.INDUSTRIAL_ZONE);
+        assertThat(codes(r)).contains(WarningCode.ADMIN_MAPPING_UNRESOLVED);
         assertThat(normalize("KM 12 ĐẠI LỘ THĂNG LONG", LANG).normalizedDetailAddress())
                 .isEqualTo("Km 12, Đại lộ Thăng Long");
     }
@@ -594,7 +627,7 @@ class VadsAddressNormalizerTest {
     @Test
     void bareHouseNumberIsNotFullyNormalized() {
         NormalizationResult r = normalize("123", LANG);
-        assertThat(r.status()).isEqualTo(NormalizationStatus.PARTIALLY_NORMALIZED);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
         assertThat(codes(r)).contains(WarningCode.HOUSE_NUMBER_AMBIGUOUS);
     }
 
@@ -623,7 +656,7 @@ class VadsAddressNormalizerTest {
         NormalizationResult r = normalize("căn hộ 1203 Gemek 2 Nguyễn Trãi", LANG);
 
         assertThat(codes(r)).contains(WarningCode.COMPONENT_BOUNDARY_AMBIGUOUS);
-        assertThat(r.status()).isEqualTo(NormalizationStatus.PARTIALLY_NORMALIZED);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
         assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1203, Gemek 2 Nguyễn Trãi");
     }
 }

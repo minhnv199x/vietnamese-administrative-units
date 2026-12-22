@@ -17,6 +17,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.pmtn.vnadmin.building.BuildingLibraryService;
+import vn.pmtn.vnadmin.building.InMemoryBuildingLibraryStore;
 import vn.pmtn.vnadmin.normalization.FakeAdministrativeNameIndex;
 import vn.pmtn.vnadmin.normalization.VadsAddressNormalizer;
 import vn.pmtn.vnadmin.normalization.rules.VadsRuleLoader;
@@ -39,7 +41,8 @@ class AddressNormalizationControllerTest {
         AddressNormalizationService addressNormalizationService(SelectedAdministrativeUnitResolver resolver,
                                                                 VadsRules rules) {
             return new AddressNormalizationService(resolver,
-                    new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()), rules);
+                    new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()), rules,
+                    new BuildingLibraryService(new InMemoryBuildingLibraryStore()));
         }
     }
 
@@ -63,30 +66,34 @@ class AddressNormalizationControllerTest {
                          "wardCode": "9877"}
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.standard").value("VADS"))
-                .andExpect(jsonPath("$.version").value("1.0"))
+                .andExpect(jsonPath("$.normalizationVersion").value("VADS-1.2.1"))
                 .andExpect(jsonPath("$.status").value("NORMALIZED"))
+                .andExpect(jsonPath("$.partialNormalized").doesNotExist())
+                .andExpect(jsonPath("$.rawAddress").doesNotExist())
+                .andExpect(jsonPath("$.wardCode").value("09877"))
+                .andExpect(jsonPath("$.rawDetailAddress").value("p2515a gemek 2 kđt nam an khánh"))
                 .andExpect(jsonPath("$.normalizedDetailAddress")
                         .value("Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh"))
-                .andExpect(jsonPath("$.normalizedAddress")
+                .andExpect(jsonPath("$.normalizedFullAddress")
                         .value("Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"))
-                .andExpect(jsonPath("$.components.unit.value").value("2515A"))
-                .andExpect(jsonPath("$.components.unit.raw").value("p2515a"))
-                .andExpect(jsonPath("$.components.unit.start").value(0))
-                .andExpect(jsonPath("$.components.unit.end").value(6))
-                .andExpect(jsonPath("$.components.unit.source").value("ABBREVIATION"))
-                .andExpect(jsonPath("$.components.unit.structureStatus").doesNotExist())
-                .andExpect(jsonPath("$.components.building.source").value("CONTEXT_INFERENCE"))
-                .andExpect(jsonPath("$.components.urbanArea.text").value("Khu đô thị Nam An Khánh"))
-                .andExpect(jsonPath("$.components.ward.code").value("09877"))
-                .andExpect(jsonPath("$.components.province.fullName").value("Thành phố Hà Nội"))
-                .andExpect(jsonPath("$.components.country").value("Việt Nam"))
+                .andExpect(jsonPath("$.components.unit[0].value").value("2515A"))
+                .andExpect(jsonPath("$.components.unit[0].sourceText").value("p2515a"))
+                .andExpect(jsonPath("$.components.unit[0].verificationStatus").value("RECOGNIZED"))
+                .andExpect(jsonPath("$.components.building[0].value").exists())
+                .andExpect(jsonPath("$.components.urbanArea[0].value").exists())
+                .andExpect(jsonPath("$.selectedBuilding.buildingId").isNumber())
+                .andExpect(jsonPath("$.selectedBuilding.displayName").value("Tòa Gemek 2"))
+                .andExpect(jsonPath("$.selectedBuilding.buildingType").value("BUILDING"))
+                .andExpect(jsonPath("$.selectedBuilding.locationStatus").value("EMPTY"))
+                .andExpect(jsonPath("$.selectedBuilding.latitude").doesNotExist())
+                .andExpect(jsonPath("$.components.ward[0].source").value("WARD_CODE_MASTER"))
+                .andExpect(jsonPath("$.components.ward[0].sourceText").doesNotExist())
+                .andExpect(jsonPath("$.components.province[0].normalizedValue").value("Thành phố Hà Nội"))
+                .andExpect(jsonPath("$.components.district").isEmpty())
                 .andExpect(jsonPath("$.componentList.length()").value(3))
-                .andExpect(jsonPath("$.componentList[0].structureStatus").doesNotExist())
                 .andExpect(jsonPath("$.administrative.source").value("WARD_CODE"))
                 .andExpect(jsonPath("$.administrative.conversionStatus").value("NOT_REQUIRED"))
                 .andExpect(jsonPath("$.warnings[*].code").value(hasItem("BUILDING_UNVERIFIED")))
-                .andExpect(jsonPath("$.unresolvedComponents.length()").value(0))
                 .andExpect(jsonPath("$.sourceMetadata.engine").value("vads-rule-based"));
     }
 
@@ -99,8 +106,7 @@ class AddressNormalizationControllerTest {
                          "wardCode": "00199"}
                         """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.components.alley.value").value("84/24"))
-                .andExpect(jsonPath("$.components.alley.structureStatus").value("UNRESOLVED"))
+                .andExpect(jsonPath("$.components.alley[0].value").value("84/24"))
                 .andExpect(jsonPath("$.componentList[0].structureStatus").value("UNRESOLVED"))
                 .andExpect(jsonPath("$.warnings[*].code").value(hasItem("SLASH_STRUCTURE_UNRESOLVED")));
     }

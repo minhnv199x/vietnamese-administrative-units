@@ -1,0 +1,232 @@
+[
+  {
+    "id": "P0A-KEEP-01",
+    "mode": "lock",
+    "group": "P0-A",
+    "note": "Plan §2.3 — UNIT before Tòa, not HOUSE_NUMBER",
+    "ward": "LANG",
+    "detailAddress": "1301 TÒA 101 USILK VĂN KHÊ",
+    "expected": {
+      "normalizedDetailAddress": "Căn hộ 1301, Tòa 101, Usilk Văn Khê",
+      "status": "NORMALIZED",
+      "componentTypes": ["UNIT", "BUILDING", "URBAN_AREA"],
+      "absentSubstrings": ["Số nhà 1301"]
+    }
+  },
+  {
+    "id": "P0A-KEEP-02",
+    "mode": "lock",
+    "group": "P0-A",
+    "note": "Plan §2.3 — preposition Tại must not become Tòa",
+    "ward": "LANG",
+    "detailAddress": "P2412 TẠI TÒA T5 KHU ĐÔ THỊ VINHOMES TIMES CITY",
+    "expected": {
+      "status": "NORMALIZED",
+      "componentTypes": ["UNIT", "BUILDING", "URBAN_AREA"],
+      "requiredSubstrings": ["Căn hộ 2412", "Tòa T5"],
+      "absentSubstrings": ["Tòa Tại"]
+    }
+  },
+  {
+    "id": "P0A-KEEP-03",
+    "mode": "lock",
+    "group": "P0-A",
+    "note": "Plan §2.3 — keep compound building code CT1 A",
+    "ward": "LANG",
+    "detailAddress": "NHÀ CT1 A, P 811, ĐƠN NGUYÊN 2 ĐÔ THỊ ĐỊNH CÔNG",
+    "expected": {
+      "componentTypesContains": ["BUILDING", "ROOM", "STAIRCASE"],
+      "absentSubstrings": [", A,", "Tòa Đô Thị"],
+      "buildingValuesFolded": ["CT1A"]
+    }
+  },
+  {
+    "id": "P0A-KEEP-04",
+    "mode": "lock",
+    "group": "P0-A",
+    "note": "Plan §2.3 — FLOOR/FLAT suffixes are not house numbers",
+    "ward": "LANG",
+    "detailAddress": "TÒA NHÀ D, 02 P. ĐẶNG THAI MAI, BUILDING A DL'E ROI SOLEIL, 7 FLOOR, 708 FLAT",
+    "expected": {
+      "componentTypesContains": ["FLOOR", "UNIT"],
+      "absentSubstrings": ["Số nhà 7", "Số nhà 708"]
+    }
+  },
+  {
+    "id": "P0A-FIX-01",
+    "mode": "lock",
+    "group": "P0-A",
+    "note": "Phase 3 — compound tower code N07 B2 stays one BUILDING",
+    "ward": "LANG",
+    "detailAddress": "TÒA N07 B2 KĐT DICH VỌNG",
+    "expected": {
+      "normalizedDetailAddress": "Tòa N07 B2, Khu đô thị Dich Vọng",
+      "status": "NORMALIZED",
+      "componentTypes": ["BUILDING", "URBAN_AREA"],
+      "absentSubstrings": ["Tòa N07, Tòa B2"],
+      "absentWarnings": ["DUPLICATE_COMPONENT"]
+    }
+  },
+  {
+    "id": "P0A-FIX-02",
+    "mode": "lock",
+    "group": "P0-A",
+    "ward": "LANG",
+    "detailAddress": "TÒA N01 T2 KHU NGOẠI GIAO ĐOÀN",
+    "expected": {
+      "normalizedDetailAddress": "Tòa N01 T2, Khu Ngoại Giao Đoàn",
+      "status": "NORMALIZED",
+      "componentTypes": ["BUILDING", "SUBDIVISION"],
+      "absentSubstrings": ["Tòa N01, Tòa T2"],
+      "absentWarnings": ["DUPLICATE_COMPONENT"]
+    }
+  },
+  {
+    "id": "P0A-FIX-03",
+    "mode": "lock",
+    "group": "P0-A",
+    "ward": "LANG",
+    "detailAddress": "TÒA CT3 X2 ĐẠI KIM",
+    "expected": {
+      "normalizedDetailAddress": "Tòa CT3 X2, ĐẠI KIM",
+      "status": "UNRESOLVED",
+      "componentTypes": ["BUILDING"],
+      "unresolved": ["ĐẠI KIM"],
+      "absentSubstrings": ["Tòa CT3, Tòa X2"],
+      "absentWarnings": ["DUPLICATE_COMPONENT"]
+    }
+  },
+  {
+    "id": "P0B-FIX-01",
+    "mode": "lock",
+    "group": "P0-B",
+    "note": "v1.1 — alternate paren diverted to sideContents; primary has one house number",
+    "ward": "LANG",
+    "detailAddress": "81 ĐỖ CAO MẠI (81 NGÕ 323/83 XUÂN ĐỈNH)",
+    "expected": {
+      "normalizedDetailAddress": "Số nhà 81, Đỗ Cao Mại",
+      "absentWarnings": [],
+      "absentSubstrings": ["Số nhà 81, Số nhà 81"]
+    }
+  },
+  {
+    "id": "P0B-FIX-02",
+    "mode": "lock",
+    "group": "P0-B",
+    "note": "v1.1 — sảnh in paren is side ACCESS, not primary",
+    "ward": "LANG",
+    "detailAddress": "PACIFIC PLACE 83B LÝ THƯỜNG KIỆT (SẢNH 33 PHAN BỘI CHÂU)",
+    "expected": {
+      "absentWarnings": [],
+      "requiredSubstrings": ["83B"],
+      "absentSubstrings": ["Sảnh 33"]
+    }
+  },
+  {
+    "id": "P0B-FIX-03",
+    "mode": "lock",
+    "group": "P0-B",
+    "note": "v1.1 — former markers diverted; not flattened as loose components",
+    "ward": "LANG",
+    "detailAddress": "26 NGÕ 349 (MỚI) MINH KHAI CŨ (379 CŨ)",
+    "expected": {
+      "absentWarnings": [],
+      "absentSubstrings": [", Mới,", "Số nhà 379"]
+    }
+  },
+  {
+    "id": "P0C-LOCK-01",
+    "mode": "lock",
+    "group": "P0-C",
+    "note": "Slash kept intact under alley marker",
+    "ward": "LANG",
+    "detailAddress": "SỐ 18 NGÕ 84/24 PHỐ NGỌC KHÁNH",
+    "expected": {
+      "normalizedDetailAddress": "Số nhà 18, Ngõ 84/24, Phố Ngọc Khánh",
+      "status": "NORMALIZED",
+      "warnings": ["SLASH_STRUCTURE_UNRESOLVED"],
+      "requiredSubstrings": ["84/24"]
+    }
+  },
+  {
+    "id": "P0C-LOCK-02",
+    "mode": "lock",
+    "group": "P0-C",
+    "ward": "LANG",
+    "detailAddress": "SN 55, NGÕ 1/62/23 PHỐ BÙI XƯƠNG TRẠCH",
+    "expected": {
+      "normalizedDetailAddress": "Số nhà 55, Ngõ 1/62/23, Phố Bùi Xương Trạch",
+      "status": "NORMALIZED",
+      "warnings": ["SLASH_STRUCTURE_UNRESOLVED"],
+      "requiredSubstrings": ["1/62/23"]
+    }
+  },
+  {
+    "id": "P0C-LOCK-03",
+    "mode": "lock",
+    "group": "P0-C",
+    "ward": "LANG",
+    "detailAddress": "30/83/4 ĐƯỜNG AN PHÚ ĐÔNG 12",
+    "expected": {
+      "normalizedDetailAddress": "Số nhà 30/83/4, Đường An Phú Đông 12",
+      "status": "NORMALIZED",
+      "warnings": ["SLASH_STRUCTURE_UNRESOLVED"],
+      "requiredSubstrings": ["30/83/4"]
+    }
+  },
+  {
+    "id": "P0C-LOCK-04",
+    "mode": "lock",
+    "group": "P0-C",
+    "ward": "LANG",
+    "detailAddress": "SỐ 60 NGÕ 466/67 NGÔ GIA TỰ",
+    "expected": {
+      "normalizedDetailAddress": "Số nhà 60, Ngõ 466/67, Ngô Gia Tự",
+      "status": "NORMALIZED",
+      "warningsContains": ["SLASH_STRUCTURE_UNRESOLVED"],
+      "requiredSubstrings": ["466/67"]
+    }
+  },
+  {
+    "id": "P0C-LOCK-05",
+    "mode": "lock",
+    "group": "P0-C",
+    "note": "P3.1 — tập thể → RESIDENTIAL_AREA; slash still warned but non-blocking",
+    "ward": "LANG",
+    "detailAddress": "PHÒNG 104, NHÀ A2 TẬP THỂ BƯU ĐIỆN, NGÁCH 27/24 NGÕ THỔ QUAN",
+    "expected": {
+      "status": "NORMALIZED",
+      "componentTypesContains": ["ROOM", "BUILDING", "RESIDENTIAL_AREA", "LANE", "ALLEY"],
+      "requiredSubstrings": ["27/24", "Tập thể"],
+      "warningsContains": ["SLASH_STRUCTURE_UNRESOLVED"],
+      "absentWarnings": ["COMPONENT_TYPE_UNRESOLVED"]
+    }
+  },
+  {
+    "id": "P0E-FIX-01",
+    "mode": "lock",
+    "group": "P0-E",
+    "note": "Phase 5 — do not split Dầu Giây; keep unknown admin text in stream",
+    "ward": "LANG",
+    "detailAddress": "84 TỔ 3 ẤP LỘ 25 - XÃ DẦU GIÂY",
+    "expected": {
+      "normalizedDetailAddress": "Số nhà 84, Tổ 3, Ấp Lộ 25 - Xã Dầu Giây",
+      "absentSubstrings": [", GIÂY", "Xã, GIÂY"],
+      "requiredSubstrings": ["Dầu Giây"]
+    }
+  },
+  {
+    "id": "P0E-FIX-02",
+    "mode": "lock",
+    "group": "P0-E",
+    "ward": "LANG",
+    "detailAddress": "ẤP 3 KHU PHỐ LỘ 25 PHƯỜNG DẦU GIÂY TP ĐỒNG NAI",
+    "expected": {
+      "normalizedDetailAddress": "Khu phố Lộ 25 Phường Dầu Giây TP Đồng Nai, Ấp 3",
+      "status": "NORMALIZED",
+      "requiredSubstrings": ["Dầu Giây"],
+      "absentSubstrings": ["Phường, GIÂY"]
+    }
+  }
+]
+

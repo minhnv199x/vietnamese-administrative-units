@@ -1,10 +1,12 @@
 package vn.pmtn.vnadmin.normalization;
 
+/**
+ * Public normalization status (plan v1.2.1): only two business values.
+ * Partial parse results are expressed via {@code partialNormalized} under {@link #UNRESOLVED}.
+ */
 public enum NormalizationStatus {
-    /** Every part of the detail address was recognized (warnings may still apply). */
+    /** Trusted full result — consumer may replace raw input. */
     NORMALIZED,
-    /** Some parts recognized, some kept verbatim in {@code unresolvedComponents}. */
-    PARTIALLY_NORMALIZED,
-    /** No detail component recognized; ward and province still come from {@code wardCode}. */
+    /** Not fully trusted; may still expose {@code partialNormalized}. */
     UNRESOLVED
 }

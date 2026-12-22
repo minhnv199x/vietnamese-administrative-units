@@ -1,7 +1,9 @@
 package vn.pmtn.vnadmin.normalization;
 
-/** VADS 11.1. Only WARNING and INFO are produced: errors are rejected as HTTP 400 before normalization. */
+/** Severity for normalization warnings (plan v1.2.1 §3.4). */
 public enum WarningLevel {
+    INFO,
     WARNING,
-    INFO
+    ERROR,
+    FATAL
 }

@@ -23,3 +23,6 @@ vnadmin:
   parser:
     legacy-resource: classpath:parser/parser_legacy.json
     from-2025-resource: classpath:parser/parser_from_2025.json
+  vads:
+    rules-resource: classpath:vads/vads-1.0-rules.json
+    abbreviations-resource: classpath:vads/vads-1.0-abbreviations.json

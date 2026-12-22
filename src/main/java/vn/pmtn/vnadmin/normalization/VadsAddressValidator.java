@@ -1,9 +1,7 @@
 package vn.pmtn.vnadmin.normalization;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import vn.pmtn.vnadmin.normalization.parse.RecognitionResult;
 import vn.pmtn.vnadmin.normalization.parse.VadsComponentRecognizer;
 import vn.pmtn.vnadmin.normalization.parse.VadsPatterns;
@@ -26,14 +24,9 @@ public class VadsAddressValidator {
             return new Validation(NormalizationStatus.UNRESOLVED, warnings, List.of());
         }
 
-        Map<ComponentType, Integer> counts = new EnumMap<>(ComponentType.class);
-        for (RecognizedComponent c : components) counts.merge(c.type(), 1, Integer::sum);
-        for (Map.Entry<ComponentType, Integer> e : counts.entrySet()) {
-            if (e.getValue() > 1 && !e.getKey().allowsMultiple()) {
-                warnings.add(VadsWarning.of(WarningCode.DUPLICATE_COMPONENT, FIELD, null,
-                        "Loại " + e.getKey().jsonKey() + " xuất hiện " + e.getValue() + " lần."));
-            }
-        }
+        DuplicateComponentResolver.Result duplicates = DuplicateComponentResolver.resolve(components);
+        components = duplicates.components();
+        warnings.addAll(duplicates.warnings());
 
         List<RecognizedComponent> enriched = new ArrayList<>(components.size());
         for (RecognizedComponent c : components) {
@@ -62,13 +55,17 @@ public class VadsAddressValidator {
             warnings.add(VadsWarning.of(WarningCode.LANDMARK_ONLY, FIELD, null));
         }
 
+        // Unresolved / bare house-number / landmark-only → candidate UNRESOLVED (partial still formatted).
+        // StatusEvaluator also applies blocksNormalized (incl. LANDMARK_ONLY).
+        boolean landmarkOnly = !components.isEmpty()
+                && components.stream().allMatch(c -> c.type() == ComponentType.LANDMARK);
         NormalizationStatus status;
         if (components.isEmpty()) {
             status = NormalizationStatus.UNRESOLVED;
         } else if (!result.unresolved().isEmpty()
-                || components.stream().allMatch(c -> c.type() == ComponentType.HOUSE_NUMBER)) {
-            // A bare house number cannot be located: never report it as fully normalized.
-            status = NormalizationStatus.PARTIALLY_NORMALIZED;
+                || components.stream().allMatch(c -> c.type() == ComponentType.HOUSE_NUMBER)
+                || landmarkOnly) {
+            status = NormalizationStatus.UNRESOLVED;
         } else {
             status = NormalizationStatus.NORMALIZED;
         }

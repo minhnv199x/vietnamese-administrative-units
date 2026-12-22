@@ -1,7 +1,7 @@
 {
   "standard": "VADS",
   "standardVersion": "1.0",
-  "rulesVersion": "1.0.13",
+  "rulesVersion": "1.0.15",
   "country": "Việt Nam",
   "includeCountryInAddress": false,
   "stopWords": ["tại", "gần", "đối diện", "kề", "cách", "at", "near", "opposite"],
@@ -92,6 +92,8 @@
         { "text": "phòng khám đa khoa", "segmentStartOnly": true },
         { "text": "phòng khám", "segmentStartOnly": true },
         { "text": "trung tâm y tế", "segmentStartOnly": true },
+        { "text": "trung tâm dưỡng lão", "segmentStartOnly": true },
+        { "text": "trung tâm", "segmentStartOnly": true },
         { "text": "trạm y tế", "segmentStartOnly": true },
         { "text": "nha khoa", "segmentStartOnly": true },
         { "text": "khoa", "segmentStartOnly": false },
@@ -174,6 +176,7 @@
       "keywords": [
         { "text": "khu dân cư" }, { "text": "khu tái định cư", "label": "Khu tái định cư" },
         { "text": "khu tập thể", "label": "Khu tập thể" }, { "text": "khu tt", "label": "Khu tập thể" },
+        { "text": "tập thể", "label": "Tập thể" },
         { "text": "khu nhà ở", "label": "Khu nhà ở" },
         { "text": "khu chung cư", "label": "Khu chung cư" }, { "text": "khu cc", "label": "Khu chung cư" }
       ]
@@ -223,7 +226,8 @@
         { "text": "phía trước", "segmentStartOnly": true },
         { "text": "ngã ba", "segmentStartOnly": true },
         { "text": "ngã tư", "segmentStartOnly": true },
-        { "text": "đình", "segmentStartOnly": true }
+        { "text": "đình", "segmentStartOnly": true },
+        { "text": "chùa", "segmentStartOnly": true }
       ]
     }
   ],
@@ -267,6 +271,19 @@
     }
   ],
   "urbanAreaBrands": [
+    "starlake parkcity ha noi",
+    "starlake park city ha noi",
+    "starlake tay ho tay",
+    "vinhomes times city",
+    "vinhome times city",
+    "vinhomes central park",
+    "vinhome central park",
+    "vinhomes wonder city",
+    "vinhome wonder city",
+    "vinhomes royal island",
+    "vinhome royal island",
+    "vinhomes golden city",
+    "vinhome golden city",
     "vinhomes smart city",
     "vinhome smart city",
     "vinhomes ocean park",
@@ -284,6 +301,29 @@
     "vinhomes grand park",
     "vinhome grand park",
     "vinhomes symphony",
+    "zeitgeist nha be",
+    "parkcity ha noi",
+    "park city ha noi",
+    "the manor central park",
+    "the global city",
+    "golden hills city",
+    "gamuda gardens",
+    "celadon city",
+    "van phuc city",
+    "phu my hung",
+    "nam hoa xuan",
+    "wonder city",
+    "royal island",
+    "golden hills",
+    "global city",
+    "ocean park",
+    "parkcity",
+    "park city",
+    "zeitgeist",
+    "trang cat",
+    "starlake",
+    "gamuda",
+    "celadon",
     "vinhomes",
     "vinhome",
     "time city",
@@ -291,7 +331,6 @@
     "time cty",
     "times cty",
     "an binh city",
-    "the manor central park",
     "the manor",
     "pacific place",
     "golden palace",
@@ -302,6 +341,7 @@
     "aqua bay",
     "masteri",
     "sunshine",
-    "rainbow"
+    "rainbow",
+    "sala"
   ]
 }

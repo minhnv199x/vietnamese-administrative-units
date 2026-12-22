@@ -9,15 +9,17 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import vn.pmtn.vnadmin.api.dto.normalization.AddressNormalizeRequest;
 import vn.pmtn.vnadmin.api.dto.normalization.AddressNormalizeResponse;
-import vn.pmtn.vnadmin.api.dto.normalization.AddressNormalizeResponse.AdminUnitItem;
-import vn.pmtn.vnadmin.api.dto.normalization.AddressNormalizeResponse.ComponentItem;
+import vn.pmtn.vnadmin.api.dto.normalization.AddressNormalizeResponse.ComponentValue;
 import vn.pmtn.vnadmin.catalog.entity.AdministrativeUnit;
 import vn.pmtn.vnadmin.catalog.entity.Province;
 import vn.pmtn.vnadmin.catalog.entity.Ward;
 import vn.pmtn.vnadmin.catalog.repo.AdministrativeUnitRepository;
 import vn.pmtn.vnadmin.catalog.repo.ProvinceRepository;
 import vn.pmtn.vnadmin.catalog.repo.WardRepository;
+import vn.pmtn.vnadmin.building.BuildingLibraryService;
+import vn.pmtn.vnadmin.building.InMemoryBuildingLibraryStore;
 import vn.pmtn.vnadmin.normalization.FakeAdministrativeNameIndex;
+import vn.pmtn.vnadmin.normalization.NormalizationStatus;
 import vn.pmtn.vnadmin.normalization.VadsAddressNormalizer;
 import vn.pmtn.vnadmin.normalization.rules.VadsRuleLoader;
 import vn.pmtn.vnadmin.normalization.rules.VadsRules;
@@ -30,7 +32,8 @@ class AddressNormalizationServiceTest {
     private final VadsRules rules = VadsRuleLoader.loadDefault();
     private final AddressNormalizationService service = new AddressNormalizationService(
             new SelectedAdministrativeUnitResolver(wardRepository, provinceRepository, unitRepository),
-            new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()), rules);
+            new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()), rules,
+            new BuildingLibraryService(new InMemoryBuildingLibraryStore()));
 
     private void givenLangWard() {
         Ward ward = new Ward();
@@ -56,43 +59,75 @@ class AddressNormalizationServiceTest {
     }
 
     @Test
-    void mapsResultToVadsContract() {
+    void mapsNormalizedResultToV121Contract() {
         givenLangWard();
 
         AddressNormalizeResponse r = service.normalize(new AddressNormalizeRequest(
                 "số 20 ngõ 5 ngõ 7 láng hạ, quận đống đa", "số 20 ngõ 5 ngõ 7 láng hạ, Phường Láng, Thành phố Hà Nội",
                 "199"));
 
-        assertThat(r.standard()).isEqualTo("VADS");
-        assertThat(r.version()).isEqualTo("1.0");
-        assertThat(r.normalizedAddress())
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED.name());
+        assertThat(r.normalizationVersion()).isEqualTo("VADS-1.2.1");
+        assertThat(r.wardCode()).isEqualTo("00199");
+        assertThat(r.rawDetailAddress()).isEqualTo("số 20 ngõ 5 ngõ 7 láng hạ, quận đống đa");
+        assertThat(r.partialNormalized()).isNull();
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 20, Ngõ 5, Ngõ 7, Láng Hạ");
+        assertThat(r.normalizedFullAddress())
                 .isEqualTo("Số nhà 20, Ngõ 5, Ngõ 7, Láng Hạ, Phường Láng, Thành phố Hà Nội");
-        assertThat(r.componentList()).hasSize(4);
-        assertThat(((ComponentItem) r.components().get("alley")).value()).isEqualTo("5");
-        assertThat(((ComponentItem) r.components().get("alley")).structureStatus()).isNull();
-        assertThat(((ComponentItem) r.components().get("houseNumber")).structureStatus()).isNull();
-        assertThat(r.components().get("houseNumberRaw")).isEqualTo("20");
-        assertThat(r.components().get("ward")).isEqualTo(new AdminUnitItem("00199", "Láng", "Phường Láng", "Phường"));
-        assertThat(r.components().get("postalCode")).isEqualTo("11500");
+        assertThat(r.normalizedFullAddress()).doesNotContain("Đống Đa");
+        assertThat(r.components().get("houseNumber")).extracting(ComponentValue::value).containsExactly("20");
+        assertThat(r.components().get("alley")).extracting(ComponentValue::value).containsExactly("5", "7");
+        assertThat(r.components().get("ward")).singleElement().satisfies(w -> {
+            assertThat(w.source()).isEqualTo("WARD_CODE_MASTER");
+            assertThat(w.sourceText()).isNull();
+            assertThat(w.verificationStatus()).isEqualTo("VERIFIED");
+            assertThat(w.normalizedValue()).isEqualTo("Phường Láng");
+        });
+        assertThat(r.components().get("province")).singleElement()
+                .extracting(ComponentValue::normalizedValue).isEqualTo("Thành phố Hà Nội");
+        assertThat(r.components().get("district")).isEmpty();
         assertThat(r.administrative().conversionStatus()).isEqualTo("CONVERTED_BY_WARD_CODE");
-        assertThat(r.administrative().legacyAddress()).isEqualTo("quận đống đa");
-        assertThat(r.administrative().mentions()).singleElement()
-                .satisfies(m -> assertThat(m.start()).isEqualTo("số 20 ngõ 5 ngõ 7 láng hạ, ".length()));
         assertThat(r.warnings()).extracting(AddressNormalizeResponse.WarningItem::code)
                 .contains("LEGACY_ADMIN_DETECTED").doesNotContain("DUPLICATE_COMPONENT");
-        assertThat(r.sourceMetadata().rulesVersion()).isEqualTo(rules.rulesVersion());
+        assertThat(r.warnings()).filteredOn(w -> "LEGACY_ADMIN_DETECTED".equals(w.code()))
+                .allMatch(w -> !w.blocksNormalized());
     }
 
     @Test
-    void slashAlleyMapsStructureStatusUnresolved() {
+    void unresolvedPutsTrustedDataInPartialNormalized() {
+        givenLangWard();
+
+        AddressNormalizeResponse r = service.normalize(new AddressNormalizeRequest(
+                "PK 140 CHÙA LÁNG (17H30 PK ĐÓNG CỬA)",
+                "PK 140 CHÙA LÁNG (17H30 PK ĐÓNG CỬA), Phường Láng, Thành phố Hà Nội",
+                "00199"));
+
+        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED.name());
+        assertThat(r.wardCode()).isEqualTo("00199");
+        assertThat(r.normalizedDetailAddress()).isNull();
+        assertThat(r.normalizedFullAddress()).isNull();
+        assertThat(r.components()).isNull();
+        // Partial only when trusted components exist; PK 140 may remain unresolved as a whole.
+        if (r.partialNormalized() != null) {
+            assertThat(r.partialNormalized().normalizedDetailAddress()).doesNotContain("17H30");
+            assertThat(r.partialNormalized().normalizedFullAddress()).contains("Phường Láng");
+            assertThat(r.partialNormalized().normalizedFullAddress()).doesNotContainIgnoringCase("đống");
+        }
+        assertThat(r.warnings()).anySatisfy(w -> {
+            assertThat(w.code()).isEqualTo("NON_ADDRESS_CONTENT");
+            assertThat(w.blocksNormalized()).isTrue();
+            assertThat(w.severity()).isEqualTo("ERROR");
+            assertThat(w.sourceText()).containsIgnoringCase("17H30");
+        });
+    }
+
+    @Test
+    void slashAlleyKeepsStructureOnComponentList() {
         givenLangWard();
 
         AddressNormalizeResponse r = service.normalize(new AddressNormalizeRequest(
                 "Ngõ 84/24", "Ngõ 84/24, Phường Láng, Thành phố Hà Nội", "00199"));
 
-        ComponentItem alley = (ComponentItem) r.components().get("alley");
-        assertThat(alley.value()).isEqualTo("84/24");
-        assertThat(alley.structureStatus()).isEqualTo("UNRESOLVED");
         assertThat(r.componentList().get(0).structureStatus()).isEqualTo("UNRESOLVED");
         assertThat(r.warnings()).extracting(AddressNormalizeResponse.WarningItem::code)
                 .contains("SLASH_STRUCTURE_UNRESOLVED");

@@ -6,6 +6,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import vn.pmtn.vnadmin.normalization.ParentheticalClassifier;
+import vn.pmtn.vnadmin.normalization.RemovedContent;
+import vn.pmtn.vnadmin.normalization.RuleIds;
+import vn.pmtn.vnadmin.normalization.SideContent;
+import vn.pmtn.vnadmin.normalization.SideContentKind;
 import vn.pmtn.vnadmin.normalization.parse.KeywordScanner;
 import vn.pmtn.vnadmin.normalization.parse.VadsPatterns;
 import vn.pmtn.vnadmin.normalization.rules.AbbreviationRule;
@@ -44,7 +49,7 @@ public class AdministrativeSuffixSanitizer {
                                    String field) {
         Context ctx = new Context(text, tokens, selected, field, new boolean[tokens.size()],
                 index.legacyProvinceCodesOf(selected.provinceCode()), new ArrayList<>(), new ArrayList<>(),
-                new ArrayList<>());
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         ctx.covered = scanner.coveredPositions(tokens, null);
         ctx.buildingContext = hasBuildingContext(tokens);
 
@@ -58,12 +63,12 @@ public class AdministrativeSuffixSanitizer {
 
         ctx.mentions.sort(Comparator.comparingInt(AdminMention::rawStart));
         return new SanitizedInput(text, tokens, ctx.removed, List.copyOf(ctx.mentions), List.copyOf(ctx.strippedNotes),
-                List.copyOf(ctx.strippedNoise));
+                List.copyOf(ctx.strippedNoise), List.copyOf(ctx.removedContent), List.copyOf(ctx.sideContents));
     }
 
     /**
-     * Drops {@code (...)} note spans entirely (including nested). Address input must not carry free-form
-     * comments such as {@code (CÁCH VINHOME 5KM)} or {@code (ĐỐI DIỆN SN 55)}.
+     * Handles {@code (...)} spans. Noise is stripped with ledger. Other content is diverted to
+     * {@link SideContent} (not flattened into the primary token stream) — plan v1.1 P0.2.
      */
     private void removeParentheticalNotes(Context ctx) {
         int i = 0;
@@ -80,11 +85,36 @@ public class AdministrativeSuffixSanitizer {
                 j++;
             }
             int end = depth == 0 ? j : ctx.tokens.size();
-            String note = joinBare(ctx.tokens, i + 1, depth == 0 ? end - 1 : end).trim();
+            int innerEnd = depth == 0 ? end - 1 : end;
+            String note = joinBare(ctx.tokens, i + 1, innerEnd).trim();
+            int rawStart = ctx.text.rawStart(ctx.tokens.get(i).start());
+            int rawEnd = ctx.text.rawEnd(ctx.tokens.get(end - 1).end());
             for (int k = i; k < end; k++) ctx.removed[k] = true;
-            if (!note.isEmpty()) ctx.strippedNotes.add(note);
+            if (note.isEmpty()) {
+                i = end;
+                continue;
+            }
+            if (isParentheticalNoise(note)) {
+                ctx.strippedNotes.add(note);
+                ctx.removedContent.add(new RemovedContent(
+                        note, "PARENTHETICAL_NOTE_REMOVED", RuleIds.SAN_PAREN_STRIP, rawStart, rawEnd));
+            } else {
+                SideContentKind kind = ParentheticalClassifier.classify(note);
+                ctx.sideContents.add(new SideContent(kind, note, rawStart, rawEnd));
+            }
             i = end;
         }
+    }
+
+    /**
+     * Approved noise: distance / “cách … km|m|mét” commentary only.
+     */
+    static boolean isParentheticalNoise(String note) {
+        String fold = VadsText.foldKey(note);
+        if (fold.isBlank()) return true;
+        if (fold.matches(".*\\bcach\\b.*\\b(km|met|m)\\b.*")) return true;
+        if (fold.matches("^cach\\b.*")) return true;
+        return false;
     }
 
     private static boolean isParen(Token token, String paren) {
@@ -118,12 +148,17 @@ public class AdministrativeSuffixSanitizer {
         }
     }
 
-    /** Bare {@code CUỐI}/{@code ĐẦU} are directional hints, not address components. */
+    /**
+     * Bare trailing {@code CUỐI}/{@code ĐẦU} with no following word are directional hints.
+     * Never strip when a following word exists — protects place names like {@code Dầu Giây} (fold collision
+     * with {@code Đầu}) and access phrases like {@code Cuối ngách} (INV-02 / plan §6.6).
+     */
     private void removeDirectionalNoise(Context ctx) {
         for (int i = 0; i < ctx.tokens.size(); i++) {
             if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
             String fold = VadsText.foldKey(ctx.tokens.get(i).bare());
             if (!"cuoi".equals(fold) && !"dau".equals(fold)) continue;
+            if (nextWord(ctx, i + 1) >= 0) continue;
             ctx.removed[i] = true;
             ctx.strippedNoise.add(ctx.tokens.get(i).bare());
         }
@@ -600,7 +635,10 @@ public class AdministrativeSuffixSanitizer {
     }
 
     private void accept(Context ctx, Found found) {
-        for (int k = found.start; k < found.end; k++) ctx.removed[k] = true;
+        // UNKNOWN mapping: keep tokens in the stream (INV-02) and still record the mention for warning.
+        if (found.classified.status != MentionStatus.UNKNOWN) {
+            for (int k = found.start; k < found.end; k++) ctx.removed[k] = true;
+        }
         Token first = ctx.tokens.get(found.start);
         Token last = ctx.tokens.get(found.end - 1);
         AdminNameEntry entry = found.classified.entry;
@@ -671,12 +709,15 @@ public class AdministrativeSuffixSanitizer {
         final List<AdminMention> mentions;
         final List<String> strippedNotes;
         final List<String> strippedNoise;
+        final List<RemovedContent> removedContent;
+        final List<SideContent> sideContents;
         boolean[] covered;
         boolean buildingContext;
 
         Context(PreprocessedText text, List<Token> tokens, SelectedAdministrativeUnit selected, String field,
                 boolean[] removed, Set<String> legacyProvinceCodes, List<AdminMention> mentions,
-                List<String> strippedNotes, List<String> strippedNoise) {
+                List<String> strippedNotes, List<String> strippedNoise, List<RemovedContent> removedContent,
+                List<SideContent> sideContents) {
             this.text = text;
             this.tokens = tokens;
             this.selected = selected;
@@ -686,6 +727,8 @@ public class AdministrativeSuffixSanitizer {
             this.mentions = mentions;
             this.strippedNotes = strippedNotes;
             this.strippedNoise = strippedNoise;
+            this.removedContent = removedContent;
+            this.sideContents = sideContents;
         }
     }
 }

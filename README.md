@@ -28,6 +28,8 @@ $db = "vietnamese_administrative_units"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\01_create_tables_new.sql"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\02_import_data_new.sql"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\03_create_legacy_mapping.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\07_create_building_library.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\09_building_display_name.sql"
 ```
 
 Sinh + import legacy/mapping:
@@ -72,6 +74,7 @@ mvn spring-boot:run
 | POST | `/api/v1/convert/batch` | Convert hàng loạt CSV |
 | POST | `/api/v1/resolve` | Free-text mới/cũ → địa chỉ mới (đầy đủ) |
 | POST | `/api/v1/resolve/compact` | Như resolve, payload gọn cho client |
+| POST | `/api/v1/addresses/normalize` | Chuẩn hóa địa chỉ người dùng nhập theo VADS 1.0 |
 | GET | `/api/v1/gis/wards/{code}/geojson` | Biên xã/phường (GeoJSON) |
 | GET | `/api/v1/gis/provinces/{code}/geojson` | Biên tỉnh (GeoJSON) |
 | GET | `/api/v1/gis/contains` | Điểm thuộc xã/phường nào |
@@ -495,6 +498,90 @@ Ví dụ:
 
 ---
 
+## 6b. Chuẩn hóa địa chỉ chi tiết theo VADS 1.0
+
+### `POST /api/v1/addresses/normalize`
+
+Chuẩn hóa phần địa chỉ chi tiết người dùng tự gõ (số nhà, ngõ, đường, tòa, khu đô thị...) khi phường/xã đã được
+chọn qua dropdown. Tiêu chuẩn: [`doc/vads.md`](doc/vads.md); thiết kế chi tiết:
+[`development/vads-address-normalization-api.md`](development/vads-address-normalization-api.md).
+
+Nguyên tắc:
+
+- `wardCode` là nguồn sự thật: phường/xã và tỉnh/TP luôn lấy từ catalog theo mã này. Đơn vị hành chính gõ trong
+  chuỗi (trùng, cũ hoặc mâu thuẫn) bị loại khỏi địa chỉ chi tiết và báo trong `warnings`.
+- Không cần dấu phẩy: thành phần được tách theo từ khóa (`số`, `ngách`, `ngõ`, `KĐT`...) và dạng mã (`P2515A`, `B3`).
+- Thành phần được xuất theo thứ tự cố định VADS (căn hộ → tòa → số nhà → ngõ → đường → khu → phường → tỉnh).
+- Không suy diễn khi thiếu căn cứ: viết tắt đa nghĩa (`H. 12`, `Ng. X`) và phần không xác định được loại được giữ
+  nguyên trong `unresolvedComponents`, vẫn có mặt trong địa chỉ đầu ra.
+- Luật và từ điển viết tắt nằm trong `src/main/resources/vads/*.json`, cấu hình qua `vnadmin.vads.*`.
+
+#### Đầu vào (JSON)
+
+| Trường | Kiểu | Bắt buộc | Ý nghĩa |
+|--------|------|----------|---------|
+| `detailAddress` | string | có, ≤ 500 ký tự | Địa chỉ chi tiết người dùng nhập |
+| `fullAddress` | string | có, ≤ 1000 ký tự | Địa chỉ chi tiết đã nối phường/xã, tỉnh/TP; dùng để đối chiếu |
+| `wardCode` | string | có | Mã xã/phường **mới** (tự pad 5 chữ số) |
+
+```json
+{
+  "detailAddress": "p2515a gemek 2 kđt nam an khánh",
+  "fullAddress": "p2515a gemek 2 kđt nam an khánh, Xã An Khánh, Thành phố Hà Nội",
+  "wardCode": "09877"
+}
+```
+
+#### Đầu ra
+
+| Trường | Ý nghĩa |
+|--------|---------|
+| `normalizedDetailAddress` | Địa chỉ chi tiết đã chuẩn hóa |
+| `normalizedFullAddress` | Địa chỉ chi tiết + phường/xã + tỉnh/TP theo `wardCode` |
+| `selectedBuilding` | Một tòa được chọn cho lịch hẹn (`buildingId`, trạng thái, lat/long nếu location VERIFIED). Ưu tiên tòa, rồi cụm, rồi KĐT |
+| `status` | `NORMALIZED` / `PARTIALLY_NORMALIZED` / `UNRESOLVED` |
+| `components` | Thành phần theo khóa VADS (`unit`, `building`, `houseNumber`, `street`, `urbanArea`, ..., `ward`, `province`, `postalCode`, `country`) |
+| `componentList` | Mọi thành phần theo thứ tự xuất (kể cả trùng loại) |
+| `administrative` | `conversionStatus`, `legacyAddress`, `mentions` (đơn vị hành chính phát hiện trong chuỗi) |
+| `warnings` | `{code, level, field, text, message}` — ví dụ `LEGACY_ADMIN_DETECTED`, `STREET_UNVERIFIED`, `ABBREVIATION_AMBIGUOUS` |
+| `unresolvedComponents` | Phần giữ nguyên, kèm lý do và loại ứng viên |
+| `sourceMetadata` | Phiên bản engine/luật/từ điển |
+
+Ví dụ rút gọn:
+
+```json
+{
+  "standard": "VADS",
+  "version": "1.0",
+  "normalizedDetailAddress": "Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh",
+  "normalizedAddress": "Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội",
+  "status": "NORMALIZED",
+  "components": {
+    "unit": { "type": "UNIT", "label": "Căn hộ", "value": "2515A", "text": "Căn hộ 2515A",
+              "raw": "p2515a", "start": 0, "end": 6, "source": "ABBREVIATION" },
+    "ward": { "code": "09877", "name": "An Khánh", "fullName": "Xã An Khánh", "prefix": "Xã" }
+  },
+  "warnings": [ { "code": "BUILDING_UNVERIFIED", "level": "WARNING", "field": "detailAddress",
+                  "text": "gemek 2", "message": "Tên tòa nhà suy theo vị trí, chưa đối chiếu danh mục." } ],
+  "unresolvedComponents": []
+}
+```
+
+Ví dụ khác:
+
+| `detailAddress` | `normalizedDetailAddress` | Ghi chú |
+|-----------------|---------------------------|---------|
+| `số 12 ngách 34 ngõ 95 nguyễn trãi` | `Số nhà 12, Ngách 34, Ngõ 95, Đường Nguyễn Trãi` | Không cần dấu phẩy |
+| `12 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM` | `Số nhà 12, Đường Lê Lợi` | `legacyAddress = "Phường Bến Nghé, Quận 1"` |
+| `Tầng 5 P.302 Tòa A` | `Phòng 302, Tầng 5, Tòa A` | `P.` trong tòa nhà là phòng, không phải phường |
+| `123 Đường Hà Nội` | `Số nhà 123, Đường Hà Nội` | Tên đường trùng tên tỉnh được giữ |
+| `H. 12, Nguyễn Trãi` | `H. 12, Nguyễn Trãi` | `UNRESOLVED`, `ABBREVIATION_AMBIGUOUS` |
+
+**Lỗi:** `400` với body `{status, error, message, fieldErrors}` khi thiếu/rỗng/quá dài trường bắt buộc, JSON sai
+hoặc `wardCode` không có trong catalog.
+
+---
+
 ## 7. GIS
 
 ### `GET /api/v1/gis/wards/{code}/geojson`
@@ -553,6 +640,7 @@ Tìm xã/phường chứa điểm.
 | Chỉ cần tỉnh/TP cũ → tỉnh mới (exact) | `/convert/province` |
 | Free-text không biết mới hay cũ | `/resolve` hoặc `/resolve/compact` |
 | Client chỉ cần hiển thị địa chỉ mới | `/resolve/compact` |
+| Đã chọn phường/xã qua dropdown, cần chuẩn hóa địa chỉ chi tiết | `/addresses/normalize` |
 | Tọa độ → đơn vị hành chính | `/gis/contains` |
 
 ---

@@ -1,0 +1,243 @@
+package vn.pmtn.vnadmin.building;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import vn.pmtn.vnadmin.building.entity.Building;
+import vn.pmtn.vnadmin.normalization.FakeAdministrativeNameIndex;
+import vn.pmtn.vnadmin.normalization.NormalizationResult;
+import vn.pmtn.vnadmin.normalization.NormalizationStatus;
+import vn.pmtn.vnadmin.normalization.RecognizedComponent;
+import vn.pmtn.vnadmin.normalization.VadsAddressNormalizer;
+import vn.pmtn.vnadmin.normalization.admin.SelectedAdministrativeUnit;
+import vn.pmtn.vnadmin.normalization.rules.ComponentType;
+import vn.pmtn.vnadmin.normalization.rules.VadsRuleLoader;
+
+class BuildingLibraryStrongestComplexUrbanTest {
+
+    private static final SelectedAdministrativeUnit AN_KHANH = FakeAdministrativeNameIndex.AN_KHANH;
+
+    private InMemoryBuildingLibraryStore store;
+    private BuildingLibraryService library;
+    private VadsAddressNormalizer normalizer;
+
+    @BeforeEach
+    void setUp() {
+        store = new InMemoryBuildingLibraryStore();
+        library = new BuildingLibraryService(store);
+        normalizer = new VadsAddressNormalizer(VadsRuleLoader.loadDefault(), new FakeAdministrativeNameIndex());
+    }
+
+    @Test
+    @DisplayName("S1 hai Chung cư TSQ khác cha → gắn usage cao hơn, không tạo thêm")
+    void s1_duplicateComplexPicksHigherUsage() {
+        Building weak = seedComplex("TSQ", "Chung cư TSQ", 3, 100);
+        Building strong = seedComplex("TSQ", "Chung cư TSQ", 55, 101);
+
+        BuildingAttachment att = attachComplex(normalize("Chung cư TSQ"));
+
+        assertThat(att.buildingId()).isEqualTo(strong.getId());
+        assertThat(countKey("tsq")).isEqualTo(2);
+        assertThat(weak.getId()).isNotEqualTo(strong.getId());
+    }
+
+    @Test
+    @DisplayName("S2 T2B + TSQ → TSQ mạnh nhất, T2B là con của TSQ đó")
+    void s2_towerUsesStrongestComplexParent() {
+        Building weak = seedComplex("TSQ", "Chung cư TSQ", 3, 100);
+        Building strong = seedComplex("TSQ", "Chung cư TSQ", 55, 101);
+        seedTower("T2B", "Tòa T2B", 1, weak.getId());
+        Building t2bStrong = seedTower("T2B", "Tòa T2B", 8, strong.getId());
+
+        NormalizationResult r = normalize("Tòa T2B, Chung cư TSQ");
+        Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
+        BuildingAttachment primary = library.selectPrimary(r, map);
+
+        BuildingAttachment complex = attachmentOf(r, map, "TSQ");
+        BuildingAttachment tower = attachmentOf(r, map, "T2B");
+        assertThat(complex.buildingId()).isEqualTo(strong.getId());
+        assertThat(tower.buildingId()).isEqualTo(t2bStrong.getId());
+        assertThat(tower.parentBuildingId()).isEqualTo(strong.getId());
+        assertThat(primary.buildingId()).isEqualTo(t2bStrong.getId());
+    }
+
+    @Test
+    @DisplayName("S3 hai KĐT cùng match_key → gắn bản mạnh nhất")
+    void s3_duplicateUrbanPicksStrongest() {
+        seedUrban("Mỗ Lao", "Khu đô thị Mỗ Lao", 2, null);
+        Building strong = seedUrban("Mỗ Lao", "Khu đô thị Mỗ Lao", 20, null);
+
+        NormalizationResult r = normalize("Khu đô thị Mỗ Lao");
+        Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
+        RecognizedComponent urban = r.components().stream()
+                .filter(c -> c.type() == ComponentType.URBAN_AREA)
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(map.get(urban).buildingId()).isEqualTo(strong.getId());
+        assertThat(countKey(BuildingLibraryService.buildingMatchKey("Mỗ Lao"))).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("S4 hai Tòa CT1 khác cha, gọi Tòa CT1 → không gắn, không tạo")
+    void s4_shortTowerWithoutParentStaysUnresolved() {
+        seedTower("CT1", "Tòa CT1", 9, 100);
+        seedTower("CT1", "Tòa CT1", 4, 101);
+
+        NormalizationResult r = normalize("Tòa CT1");
+        Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
+
+        assertThat(map).isEmpty();
+        assertThat(countKey("ct1")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("S5 hai CT1 khác cha, gọi CT1 + KĐT Green → gắn CT1 của Green")
+    void s5_shortTowerWithParentUsesThatParent() {
+        Building green = seedUrban("Green", "Khu đô thị Green", 5, null);
+        Building blue = seedUrban("Blue", "Khu đô thị Blue", 5, null);
+        Building ct1Green = seedTower("CT1", "Tòa CT1", 1, green.getId());
+        seedTower("CT1", "Tòa CT1", 9, blue.getId());
+
+        BuildingAttachment att = attachBuilding(normalize("Tòa CT1, Khu đô thị Green"));
+
+        assertThat(att.buildingId()).isEqualTo(ct1Green.getId());
+        assertThat(att.parentBuildingId()).isEqualTo(green.getId());
+    }
+
+    @Test
+    @DisplayName("S6 VERIFIED usage thấp thắng PENDING usage cao")
+    void s6_verifiedBeatsHigherUsagePending() {
+        Building pending = seedComplex("TSQ", "Chung cư TSQ", 80, 100);
+        Building verified = seedVerifiedComplex("TSQ", "Chung cư TSQ", 1, 101);
+
+        BuildingAttachment att = attachComplex(normalize("Chung cư TSQ"));
+
+        assertThat(att.buildingId()).isEqualTo(verified.getId());
+        assertThat(pending.getBuildingStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("S7 cùng usage cùng PENDING → id nhỏ hơn")
+    void s7_tieBreaksToOldestId() {
+        Building older = seedComplex("TSQ", "Chung cư TSQ", 7, 100);
+        seedComplex("TSQ", "Chung cư TSQ", 7, 101);
+
+        BuildingAttachment att = attachComplex(normalize("Chung cư TSQ"));
+
+        assertThat(att.buildingId()).isEqualTo(older.getId());
+    }
+
+    @Test
+    @DisplayName("S8 gọi lại S1 → cùng buildingId")
+    void s8_repeatCallKeepsSameId() {
+        seedComplex("TSQ", "Chung cư TSQ", 3, 100);
+        Building strong = seedComplex("TSQ", "Chung cư TSQ", 55, 101);
+
+        Integer first = attachComplex(normalize("Chung cư TSQ")).buildingId();
+        Integer second = attachComplex(normalize("Chung cư TSQ")).buildingId();
+
+        assertThat(first).isEqualTo(strong.getId());
+        assertThat(second).isEqualTo(first);
+        assertThat(countKey("tsq")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("S10 NORMALIZED không đổi câu chuẩn")
+    void s10_normalizeTextUnchanged() {
+        seedComplex("TSQ", "Chung cư TSQ", 3, 100);
+        seedComplex("TSQ", "Chung cư TSQ", 55, 101);
+
+        NormalizationResult r = normalize("Chung cư TSQ");
+        String detail = r.normalizedDetailAddress();
+        library.resolveAfterNormalize(r);
+
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
+        assertThat(r.normalizedDetailAddress()).isEqualTo(detail);
+        assertThat(detail).isEqualTo("Chung cư TSQ");
+    }
+
+    private NormalizationResult normalize(String detail) {
+        NormalizationResult r = normalizer.normalize(
+                detail, detail + ", Xã An Khánh, Thành phố Hà Nội", AN_KHANH);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
+        return r;
+    }
+
+    private Building seedComplex(String name, String alias, long usage, int parentId) {
+        Building b = store.seedPending(name, "apartment_complex",
+                BuildingLibraryService.buildingMatchKey(name),
+                AN_KHANH.wardCode(), AN_KHANH.provinceCode(), alias);
+        b.setBuildingType("COMPLEX");
+        b.setUsageCount(usage);
+        b.setParentBuildingId(parentId);
+        return b;
+    }
+
+    private Building seedVerifiedComplex(String name, String alias, long usage, int parentId) {
+        Building b = store.seedVerified(name, "apartment_complex",
+                BuildingLibraryService.buildingMatchKey(name),
+                AN_KHANH.wardCode(), AN_KHANH.provinceCode(), alias);
+        b.setBuildingType("COMPLEX");
+        b.setUsageCount(usage);
+        b.setParentBuildingId(parentId);
+        return b;
+    }
+
+    private Building seedUrban(String name, String alias, long usage, Integer parentId) {
+        Building b = store.seedPending(name, "urban_area",
+                BuildingLibraryService.buildingMatchKey(name),
+                AN_KHANH.wardCode(), AN_KHANH.provinceCode(), alias);
+        b.setBuildingType("PROJECT");
+        b.setUsageCount(usage);
+        b.setParentBuildingId(parentId);
+        return b;
+    }
+
+    private Building seedTower(String name, String alias, long usage, int parentId) {
+        Building b = store.seedPending(name, "tower",
+                BuildingLibraryService.buildingMatchKey(name),
+                AN_KHANH.wardCode(), AN_KHANH.provinceCode(), alias);
+        b.setBuildingType("BUILDING");
+        b.setUsageCount(usage);
+        b.setParentBuildingId(parentId);
+        return b;
+    }
+
+    private BuildingAttachment attachComplex(NormalizationResult r) {
+        Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
+        return attachmentOf(r, map, "TSQ");
+    }
+
+    private BuildingAttachment attachBuilding(NormalizationResult r) {
+        Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
+        return r.components().stream()
+                .filter(c -> c.type() == ComponentType.BUILDING || c.type() == ComponentType.TOWER)
+                .map(map::get)
+                .filter(a -> a != null)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static BuildingAttachment attachmentOf(NormalizationResult r,
+                                                   Map<RecognizedComponent, BuildingAttachment> map,
+                                                   String value) {
+        return r.components().stream()
+                .filter(c -> value.equalsIgnoreCase(c.value()))
+                .map(map::get)
+                .filter(a -> a != null)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("missing attachment for " + value
+                        + " components=" + r.components().stream()
+                        .map(c -> c.type() + ":" + c.value()).toList()));
+    }
+
+    private long countKey(String matchKey) {
+        return store.buildings().values().stream()
+                .filter(b -> matchKey.equals(b.getMatchKey()))
+                .count();
+    }
+}

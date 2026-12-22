@@ -20,4 +20,12 @@ public interface WardMappingRepository extends JpaRepository<WardMapping, Long> 
             """)
     List<String> findDistinctNewProvinceCodesByLegacyProvinceCode(
             @Param("legacyProvinceCode") String legacyProvinceCode);
+
+    /** Legacy provinces whose wards were merged (fully or partly) into the given new province. */
+    @Query("""
+            SELECT DISTINCT m.legacyProvinceCode
+            FROM WardMapping m
+            WHERE m.newProvinceCode = :newProvinceCode
+            """)
+    List<String> findDistinctLegacyProvinceCodesByNewProvinceCode(@Param("newProvinceCode") String newProvinceCode);
 }
