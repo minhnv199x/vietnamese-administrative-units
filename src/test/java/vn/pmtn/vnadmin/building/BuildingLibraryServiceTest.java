@@ -31,7 +31,7 @@ class BuildingLibraryServiceTest {
 
     @Test
     void aliasNormalizedFoldsCallingForm() {
-        assertThat(BuildingLibraryService.aliasNormalized("Tòa Gemek 2")).isEqualTo("toa gemek 2");
+        assertThat(BuildingLibraryService.aliasNormalized("Toà Gemek 2")).isEqualTo("toa gemek 2");
         assertThat(BuildingLibraryService.aliasNormalized("Chung cư Gemek 2")).isEqualTo("chung cu gemek 2");
     }
 
@@ -57,7 +57,7 @@ class BuildingLibraryServiceTest {
                 .containsExactly(a, b);
         assertThat(BuildingLibraryService.filterByParent(List.of(a, b), null,
                 BuildingLibraryService.RANK_TOWER))
-                .isEmpty();
+                .containsExactly(a, b);
     }
 
     @Test

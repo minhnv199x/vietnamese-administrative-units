@@ -99,6 +99,11 @@ public class InMemoryBuildingLibraryStore implements BuildingLibraryStore {
     }
 
     @Override
+    public Building findById(Integer id) {
+        return id == null ? null : buildings.get(id);
+    }
+
+    @Override
     public List<Building> findByAliasNormalized(String wardCode, String aliasNormalized) {
         Map<Integer, Building> hits = new LinkedHashMap<>();
         for (BuildingAlias a : aliases.values()) {
@@ -140,7 +145,7 @@ public class InMemoryBuildingLibraryStore implements BuildingLibraryStore {
         b.setProvinceName(provinceName);
         b.setWardCode(wardCode);
         b.setWardName(wardName);
-        b.setParentBuildingId(parentBuildingId);
+        b.setParentBuildingId(BuildingLibraryService.canHaveParent(buildingType) ? parentBuildingId : null);
         b.setBuildingType(buildingType == null || buildingType.isBlank() ? "BUILDING" : buildingType);
         b.setBuildingStatus("PENDING");
         b.setLocationStatus("EMPTY");
@@ -193,6 +198,7 @@ public class InMemoryBuildingLibraryStore implements BuildingLibraryStore {
     @Override
     public void assignParentIfEmpty(Building child, Integer parentBuildingId) {
         if (child == null || parentBuildingId == null) return;
+        if (!BuildingLibraryService.canHaveParent(child)) return;
         if (parentBuildingId.equals(child.getId())) return;
         if (child.getParentBuildingId() != null) return;
         child.setParentBuildingId(parentBuildingId);

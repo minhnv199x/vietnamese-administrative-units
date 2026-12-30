@@ -6,6 +6,8 @@ import vn.pmtn.vnadmin.building.entity.Building;
 /** Persistence port for lookup/create and parent links. */
 public interface BuildingLibraryStore {
 
+    Building findById(Integer id);
+
     /**
      * Step 1: match exact normalized calling form ({@code alias_normalized}) in the ward.
      * Returns distinct active buildings (PENDING/VERIFIED).

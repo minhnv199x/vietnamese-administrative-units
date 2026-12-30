@@ -11,7 +11,7 @@ public final class BuildingDisplayName {
         return switch (buildingType) {
             case "PROJECT" -> "KĐT " + core;
             case "COMPLEX" -> "Chung cư " + core;
-            case "BUILDING" -> "Tòa " + core;
+            case "BUILDING" -> "Toà " + core;
             case "BLOCK" -> "Khối " + core;
             case "UNIT_BLOCK" -> "Đơn nguyên " + core;
             default -> core;

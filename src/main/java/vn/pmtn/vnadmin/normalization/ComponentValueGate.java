@@ -73,6 +73,10 @@ public final class ComponentValueGate {
         return EDGE_PUNCT.indexOf(first) >= 0 || EDGE_PUNCT.indexOf(last) >= 0;
     }
 
+    public static boolean looksLikeOperationalNote(String text) {
+        return containsOperationalNote(VadsText.foldKey(text));
+    }
+
     private static boolean containsOperationalNote(String folded) {
         if (folded == null || folded.isEmpty()) return false;
         for (String note : OPERATIONAL_NOTES) {

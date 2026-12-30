@@ -101,7 +101,7 @@ class ComponentValueGateTest {
     void cleanParkTimeCityStaysNormalized() {
         NormalizationResult r = normalize("PARK 10 P0606 TIME CITY");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 0606, Tòa Park 10, Time City");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 0606, Toà Park 10, Time City");
         assertThat(r.warnings()).noneMatch(w -> w.code() == WarningCode.COMPONENT_VALUE_IMPURE);
     }
 
@@ -125,7 +125,7 @@ class ComponentValueGateTest {
     void toaParkPlusBrandSplitsAndStaysNormalized() {
         NormalizationResult r = normalize("TÒA PARK 10 TIMES CITY");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Tòa Park 10, Times City");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Toà Park 10, Times City");
         assertThat(r.warnings()).noneMatch(w -> w.code() == WarningCode.COMPONENT_VALUE_IMPURE);
     }
 

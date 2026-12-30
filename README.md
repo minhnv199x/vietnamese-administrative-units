@@ -30,6 +30,14 @@ cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\02_impor
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\03_create_legacy_mapping.sql"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\07_create_building_library.sql"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\09_building_display_name.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\10_create_address_library.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\11_address_building_id.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\12_autocomplete_prefix_indexes.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\14_clear_project_parent.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\15_canonical_so_label.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\16_address_component.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\17_building_compact_autocomplete.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\18_address_compact_autocomplete.sql"
 ```
 
 Sinh + import legacy/mapping:
@@ -75,6 +83,7 @@ mvn spring-boot:run
 | POST | `/api/v1/resolve` | Free-text mới/cũ → địa chỉ mới (đầy đủ) |
 | POST | `/api/v1/resolve/compact` | Như resolve, payload gọn cho client |
 | POST | `/api/v1/addresses/normalize` | Chuẩn hóa địa chỉ người dùng nhập theo VADS 1.0 |
+| GET | `/api/v1/addresses/autocomplete` | Gợi ý địa chỉ / toà nhà khi đang nhập |
 | GET | `/api/v1/gis/wards/{code}/geojson` | Biên xã/phường (GeoJSON) |
 | GET | `/api/v1/gis/provinces/{code}/geojson` | Biên tỉnh (GeoJSON) |
 | GET | `/api/v1/gis/contains` | Điểm thuộc xã/phường nào |
@@ -502,7 +511,7 @@ Ví dụ:
 
 ### `POST /api/v1/addresses/normalize`
 
-Chuẩn hóa phần địa chỉ chi tiết người dùng tự gõ (số nhà, ngõ, đường, tòa, khu đô thị...) khi phường/xã đã được
+Chuẩn hóa phần địa chỉ chi tiết người dùng tự gõ (số nhà, ngõ, đường, toà, khu đô thị...) khi phường/xã đã được
 chọn qua dropdown. Tiêu chuẩn: [`doc/vads.md`](doc/vads.md); thiết kế chi tiết:
 [`development/vads-address-normalization-api.md`](development/vads-address-normalization-api.md).
 
@@ -511,10 +520,12 @@ Nguyên tắc:
 - `wardCode` là nguồn sự thật: phường/xã và tỉnh/TP luôn lấy từ catalog theo mã này. Đơn vị hành chính gõ trong
   chuỗi (trùng, cũ hoặc mâu thuẫn) bị loại khỏi địa chỉ chi tiết và báo trong `warnings`.
 - Không cần dấu phẩy: thành phần được tách theo từ khóa (`số`, `ngách`, `ngõ`, `KĐT`...) và dạng mã (`P2515A`, `B3`).
-- Thành phần được xuất theo thứ tự cố định VADS (căn hộ → tòa → số nhà → ngõ → đường → khu → phường → tỉnh).
+- Thành phần được xuất theo thứ tự cố định VADS (căn hộ → toà → số nhà → ngõ → đường → khu → phường → tỉnh).
 - Không suy diễn khi thiếu căn cứ: viết tắt đa nghĩa (`H. 12`, `Ng. X`) và phần không xác định được loại được giữ
   nguyên trong `unresolvedComponents`, vẫn có mặt trong địa chỉ đầu ra.
 - Luật và từ điển viết tắt nằm trong `src/main/resources/vads/*.json`, cấu hình qua `vnadmin.vads.*`.
+- Nếu `detailAddress` hoặc `fullAddress` dùng `-` / `_` / `.` như dấu tách trường hơn 3 lần, các dấu đó được đổi thành dấu phẩy trước khi chuẩn hóa. Gạch nối mã (`B6-04`, `121-123`) và dấu viết tắt (`P.`, `TP.`) được giữ.
+- Tên toà / chung cư / khu đô thị dài hơn 40 ký tự vẫn nằm trong kết quả chuẩn hóa, nhưng không tạo hoặc gắn building. Địa chỉ vẫn được tạo.
 
 #### Đầu vào (JSON)
 
@@ -538,7 +549,7 @@ Nguyên tắc:
 |--------|---------|
 | `normalizedDetailAddress` | Địa chỉ chi tiết đã chuẩn hóa |
 | `normalizedFullAddress` | Địa chỉ chi tiết + phường/xã + tỉnh/TP theo `wardCode` |
-| `selectedBuilding` | Một tòa được chọn cho lịch hẹn (`buildingId`, trạng thái, lat/long nếu location VERIFIED). Ưu tiên tòa, rồi cụm, rồi KĐT |
+| `selectedLocation` | Luôn có `address` (`addressId`, trạng thái, lat/long nếu VERIFIED). Toà gắn với địa chỉ nằm trong `address.building` (`buildingId`, trạng thái, lat/long nếu location VERIFIED); không có toà thì `address.building` = `null`. Mọi request đều cấp `address_id`; có thành phần toà thì tạo/gắn thêm building. `ward` ngang hàng `address`: `bbox` dạng `minLon,minLat,maxLon,maxLat` lấy từ `gis_wards`, cùng `latitude`/`longitude` là tâm bbox. Không có GIS thì `ward` = `null` |
 | `status` | `NORMALIZED` / `PARTIALLY_NORMALIZED` / `UNRESOLVED` |
 | `components` | Thành phần theo khóa VADS (`unit`, `building`, `houseNumber`, `street`, `urbanArea`, ..., `ward`, `province`, `postalCode`, `country`) |
 | `componentList` | Mọi thành phần theo thứ tự xuất (kể cả trùng loại) |
@@ -553,8 +564,8 @@ Ví dụ rút gọn:
 {
   "standard": "VADS",
   "version": "1.0",
-  "normalizedDetailAddress": "Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh",
-  "normalizedAddress": "Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội",
+  "normalizedDetailAddress": "Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh",
+  "normalizedAddress": "Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội",
   "status": "NORMALIZED",
   "components": {
     "unit": { "type": "UNIT", "label": "Căn hộ", "value": "2515A", "text": "Căn hộ 2515A",
@@ -562,7 +573,7 @@ Ví dụ rút gọn:
     "ward": { "code": "09877", "name": "An Khánh", "fullName": "Xã An Khánh", "prefix": "Xã" }
   },
   "warnings": [ { "code": "BUILDING_UNVERIFIED", "level": "WARNING", "field": "detailAddress",
-                  "text": "gemek 2", "message": "Tên tòa nhà suy theo vị trí, chưa đối chiếu danh mục." } ],
+                  "text": "gemek 2", "message": "Tên toà nhà suy theo vị trí, chưa đối chiếu danh mục." } ],
   "unresolvedComponents": []
 }
 ```
@@ -571,14 +582,73 @@ Ví dụ khác:
 
 | `detailAddress` | `normalizedDetailAddress` | Ghi chú |
 |-----------------|---------------------------|---------|
-| `số 12 ngách 34 ngõ 95 nguyễn trãi` | `Số nhà 12, Ngách 34, Ngõ 95, Đường Nguyễn Trãi` | Không cần dấu phẩy |
-| `12 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM` | `Số nhà 12, Đường Lê Lợi` | `legacyAddress = "Phường Bến Nghé, Quận 1"` |
-| `Tầng 5 P.302 Tòa A` | `Phòng 302, Tầng 5, Tòa A` | `P.` trong tòa nhà là phòng, không phải phường |
-| `123 Đường Hà Nội` | `Số nhà 123, Đường Hà Nội` | Tên đường trùng tên tỉnh được giữ |
+| `số 12 ngách 34 ngõ 95 nguyễn trãi` | `Số 12, Ngách 34, Ngõ 95, Đường Nguyễn Trãi` | Không cần dấu phẩy |
+| `12 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM` | `Số 12, Đường Lê Lợi` | `legacyAddress = "Phường Bến Nghé, Quận 1"` |
+| `Tầng 5 P.302 Toà A` | `Phòng 302, Tầng 5, Toà A` | `P.` trong toà nhà là phòng, không phải phường |
+| `123 Đường Hà Nội` | `Số 123, Đường Hà Nội` | Tên đường trùng tên tỉnh được giữ |
 | `H. 12, Nguyễn Trãi` | `H. 12, Nguyễn Trãi` | `UNRESOLVED`, `ABBREVIATION_AMBIGUOUS` |
 
 **Lỗi:** `400` với body `{status, error, message, fieldErrors}` khi thiếu/rỗng/quá dài trường bắt buộc, JSON sai
 hoặc `wardCode` không có trong catalog.
+
+---
+
+## 6c. Gợi ý địa chỉ khi đang nhập
+
+### `GET /api/v1/addresses/autocomplete`
+
+Gợi ý từ thư viện `address` / `address_alias` / `building` / `address_component`. Không bắt buộc chọn; chọn một dòng thì client điền
+`detailAddress` vào ô nhập, sau đó vẫn gọi `/normalize` nếu cần `addressId`.
+Mỗi lần `/normalize` thành `NORMALIZED` ghi thành phần vào `address_component`.
+
+Tìm tiền tố trên text gốc, không bỏ dấu: gõ `Toa Gem` sẽ không khớp `Toà Gemek 2`.
+Tìm tòa, đường và địa chỉ bỏ qua dấu cách: `Gemek2` khớp `Gemek 2`, `NguyễnTrãi` khớp `Nguyễn Trãi`.
+`Tòa` và `Toà` đều tìm được bản ghi đã lưu với `Toà`; chữ trả về luôn là `Toà`.
+`Số nhà` và `Số` đều tìm được bản ghi đã lưu với `Số`; chữ trả về luôn là `Số`.
+
+Chữ trả về để fill form luôn là dạng chuẩn hóa. Địa chỉ chưa chuẩn hóa không được gợi ý.
+Alias raw chỉ dùng để tìm ra bản ghi, không đưa raw lên form.
+
+Cơ chế:
+
+1. Tìm địa chỉ đầy đủ khớp tiền tố cả câu; các dòng này đứng trước.
+2. Nhận loại đoạn đang gõ, thường là phần sau dấu phẩy cuối. Câu thiếu dấu phẩy vẫn được tách theo nhãn đã biết, ví dụ `số 12 Nguyễn trãi` → `Số 12` + `Nguyễn trãi`.
+3. Có loại thì gợi ý đúng loại đó: đường, ngõ, ngách, tòa, KĐT, thôn, ...
+4. Không nhãn thì thêm cả đường lẫn tòa khớp tiền tố.
+5. Chọn một dòng thành phần thì giữ tiền tố đã gõ, ví dụ `Số 125, Nguyễn Văn Linh`. Không tự thêm `Căn hộ` / `Phòng` / `Số` vào phần người dùng chưa gõ nhãn.
+6. Gợi ý toà nhà / chung cư nối thêm tên cha nếu có, ví dụ `Toà G3, KĐT Vinhome Green Bay`. KĐT không nối cha.
+
+**Đầu vào (query):**
+
+| Tham số | Bắt buộc | Ý nghĩa |
+|---------|----------|---------|
+| `q` | không | Chuỗi đang nhập. Dưới 2 ký tự thì trả danh sách rỗng |
+| `limit` | không | Số gợi ý, mặc định 10, tối đa 20 |
+
+Ví dụ: `GET /api/v1/addresses/autocomplete?q=số 125, Nguyễn Văn Linh`
+
+```json
+{
+  "query": "số 125, Nguyễn Văn Linh",
+  "suggestions": [
+    {
+      "label": "Nguyễn Văn Linh",
+      "detailAddress": "Số 125, Nguyễn Văn Linh",
+      "fullAddress": "Số 125, Nguyễn Văn Linh, Phường Phúc Lợi, Thành phố Hà Nội",
+      "wardCode": "00136",
+      "source": "STREET"
+    }
+  ]
+}
+```
+
+| Trường | Ý nghĩa |
+|--------|---------|
+| `label` | Chữ hiện trong dropdown |
+| `detailAddress` | Chuỗi điền vào ô nhập khi chọn |
+| `fullAddress` | `detailAddress` + phường + tỉnh nếu có |
+| `wardCode` | Mã phường của bản ghi gợi ý, dùng khi gọi `/normalize` |
+| `source` | `ADDRESS` hoặc loại thành phần (`STREET`, `ALLEY`, `BUILDING`, ...) |
 
 ---
 
@@ -641,6 +711,7 @@ Tìm xã/phường chứa điểm.
 | Free-text không biết mới hay cũ | `/resolve` hoặc `/resolve/compact` |
 | Client chỉ cần hiển thị địa chỉ mới | `/resolve/compact` |
 | Đã chọn phường/xã qua dropdown, cần chuẩn hóa địa chỉ chi tiết | `/addresses/normalize` |
+| Đang gõ địa chỉ, cần gợi ý từ thư viện đã lưu | `/addresses/autocomplete` |
 | Tọa độ → đơn vị hành chính | `/gis/contains` |
 
 ---

@@ -38,6 +38,11 @@ public class VadsAddressSegmenter {
                 i++;
                 continue;
             }
+            // "TÒA CHUNG CƯ CT4": drop the redundant Toà so Chung cư is the only building anchor.
+            if (isToaWord(tokens.get(i)) && isChungCuAt(tokens, i + 1, removed)) {
+                i++;
+                continue;
+            }
             AnchorMatch anchor = anchorAt(tokens, i, segmentStart, removed);
             // Brand names like "Gemek tower 2": do not let loanword tower/building keywords
             // interrupt an already-open free span. They may still start a component after a
@@ -83,6 +88,8 @@ public class VadsAddressSegmenter {
             if (!rule.prefixAllowed() || (rule.segmentStartOnly() && !segmentStart)) continue;
             KeywordScanner.Hit hit = scanner.match(rule, tokens, i, removed);
             if (hit == null || !isValueToken(tokens, hit.end(), removed)) continue;
+            // "TÒA CHUNG CƯ CT4" is one apartment complex, not Toà + Chung cư.
+            if (isToaKeyword(rule) && isChungCuAt(tokens, hit.end(), removed)) continue;
             String value = tokens.get(hit.end()).bare();
             // "Căn hộ số S2403": optional SN/Số before the unit code.
             if (rule.type() == ComponentType.UNIT && isSnToken(value)
@@ -92,7 +99,8 @@ public class VadsAddressSegmenter {
             }
             if (rule.valueKind() == ValueKind.CODE && !VadsPatterns.isCodeLike(value)) continue;
             // HOUSE_NUMBER markers only attach digit-leading house shapes — not facility codes like TT021.
-            if (rule.type() == ComponentType.HOUSE_NUMBER && !VadsPatterns.isHouseNumberLike(value)) continue;
+            // Canonical "Số E22" / "Số nhà E22" / "Nhà số B14" still accept letter-start codes that contain a digit.
+            if (rule.type() == ComponentType.HOUSE_NUMBER && !isHouseNumberValue(rule, value, segmentStart)) continue;
             if (hit.foldOnly() && !foldMatchAllows(rule, value)) continue;
             return new AnchorMatch(i, hit.end(), rule, null, false, null);
         }
@@ -148,7 +156,7 @@ public class VadsAddressSegmenter {
                     || (anchor.abbreviation() != null && VadsPatterns.isCodeLike(first) && VadsText.containsDigit(first));
             case NAME -> false;
         };
-        // "Tòa 101 Usilk Văn Khê" → value is only "101"; remainder becomes a free span (urban/complex name).
+        // "Toà 101 Usilk Văn Khê" → value is only "101"; remainder becomes a free span (urban/complex name).
         if (!single && isToaBuildingKeyword(anchor)
                 && VadsPatterns.isCodeLike(first) && VadsText.containsDigit(first)
                 && isLetterNameToken(tokens, v + 1, removed)) {
@@ -162,8 +170,8 @@ public class VadsAddressSegmenter {
                     && VadsPatterns.isCodeLike(tokens.get(end).bare())) {
                 end++;
             }
-            // Compound tower codes: "Tòa N07 B2" / "Tòa N01 T2" / "Tòa CT3 X2" stay one value.
-            // Stop before a letter name ("Tòa 101 Usilk…") or a new keyword/suffix anchor.
+            // Compound tower codes: "Toà N07 B2" / "Toà N01 T2" / "Toà CT3 X2" stay one value.
+            // Stop before a letter name ("Toà 101 Usilk…") or a new keyword/suffix anchor.
             if (isToaBuildingKeyword(anchor)) {
                 while (isValueToken(tokens, end, removed)
                         && isCompoundTowerCodeToken(tokens.get(end).bare())
@@ -184,7 +192,7 @@ public class VadsAddressSegmenter {
         int k = v + 1;
         while (isValueToken(tokens, k, removed)) {
             AnchorMatch next = anchorAt(tokens, k, false, removed);
-            // "Tòa/cc Gemek tower 2": keep loanword tokens inside the building NAME value.
+            // "Toà/cc Gemek tower 2": keep loanword tokens inside the building NAME value.
             if (next != null && !(isBuildingFamilyNameAnchor(anchor) && isBrandLoanwordKeyword(next))) {
                 break;
             }
@@ -195,7 +203,7 @@ public class VadsAddressSegmenter {
     }
 
     /**
-     * Option 1: {@code Tòa Park 10 Times City} / {@code Chung cư A2 Times City} — keep the known tower
+     * Option 1: {@code Toà Park 10 Times City} / {@code Chung cư A2 Times City} — keep the known tower
      * prefix as the building value and leave the trailing urban brand as a free span.
      * Complex names such as {@code Phú Thịnh Green Park} stay intact.
      */
@@ -292,13 +300,12 @@ public class VadsAddressSegmenter {
         };
     }
 
-    /** Keyword BUILDING/TOWER labeled Tòa / Tòa nhà — codes stay short; trailing letter names are not part of the tower. */
+    /** Keyword BUILDING/TOWER labeled Toà / Toà nhà — codes stay short; trailing letter names are not part of the tower. */
     private static boolean isToaBuildingKeyword(AnchorMatch anchor) {
         KeywordRule keyword = anchor.keyword();
         if (keyword == null) return false;
         if (keyword.type() != ComponentType.BUILDING && keyword.type() != ComponentType.TOWER) return false;
-        String label = keyword.label();
-        return "Tòa".equalsIgnoreCase(label) || "Tòa nhà".equalsIgnoreCase(label);
+        return VadsText.isToaBuildingLabel(keyword.label());
     }
 
     /** Second+ token of a compound tower code: {@code B2}, {@code T2}, {@code X2}, {@code CT3}. Not a word name. */
@@ -310,6 +317,34 @@ public class VadsAddressSegmenter {
     private static boolean isSnToken(String bare) {
         String fold = VadsText.foldKey(bare);
         return "so".equals(fold) || "sn".equals(fold);
+    }
+
+    /**
+     * Digit-leading shapes always count. Letter-start codes ({@code E22}, {@code B14}) count after
+     * {@code số nhà} / {@code nhà số}, or after canonical {@code số} at the start of a segment.
+     * Bare {@code SỐ TT021} inside a facility name stays unresolved.
+     */
+    private static boolean isHouseNumberValue(KeywordRule rule, String value, boolean segmentStart) {
+        if (VadsPatterns.isHouseNumberLike(value)) return true;
+        if (!VadsPatterns.isBuildingCodeLike(value)) return false;
+        if (rule.tokens().size() >= 2) return true;
+        return segmentStart;
+    }
+
+    private static boolean isToaKeyword(KeywordRule rule) {
+        if (rule.type() != ComponentType.BUILDING && rule.type() != ComponentType.TOWER) return false;
+        String fold = VadsText.foldKey(rule.text());
+        return "toa".equals(fold) || "toa nha".equals(fold);
+    }
+
+    private static boolean isToaWord(Token token) {
+        return token != null && !token.separator() && "toa".equals(VadsText.foldKey(token.bare()));
+    }
+
+    private static boolean isChungCuAt(List<Token> tokens, int i, boolean[] removed) {
+        if (!isValueToken(tokens, i, removed) || !isValueToken(tokens, i + 1, removed)) return false;
+        return "chung".equals(VadsText.foldKey(tokens.get(i).bare()))
+                && "cu".equals(VadsText.foldKey(tokens.get(i + 1).bare()));
     }
 
     private static boolean isLetterNameToken(List<Token> tokens, int i, boolean[] removed) {

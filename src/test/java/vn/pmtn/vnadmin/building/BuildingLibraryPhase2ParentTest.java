@@ -55,9 +55,9 @@ class BuildingLibraryPhase2ParentTest {
     }
 
     @Test
-    @DisplayName("P1 Tòa CT2A + Chung cư HBI → CT2A.parent = HBI")
+    @DisplayName("P1 Toà CT2A + Chung cư HBI → CT2A.parent = HBI")
     void p1_towerUnderComplex() {
-        NormalizationResult r = normalize("Căn hộ 502, Tòa CT2A, Chung cư HBI");
+        NormalizationResult r = normalize("Căn hộ 502, Toà CT2A, Chung cư HBI");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         library.resolveAfterNormalize(r);
 
@@ -72,7 +72,7 @@ class BuildingLibraryPhase2ParentTest {
     @Test
     @DisplayName("P2 CT2A + HBI + KĐT → chuỗi 3 cấp")
     void p2_complexUnderUrban() {
-        NormalizationResult r = normalize("Tòa CT2A, Chung cư HBI, Khu đô thị Nam An Khánh");
+        NormalizationResult r = normalize("Toà CT2A, Chung cư HBI, Khu đô thị Nam An Khánh");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         library.resolveAfterNormalize(r);
 
@@ -85,9 +85,9 @@ class BuildingLibraryPhase2ParentTest {
     }
 
     @Test
-    @DisplayName("P3 Đơn nguyên 3 + Tòa CT3 + KĐT")
+    @DisplayName("P3 Đơn nguyên 3 + Toà CT3 + KĐT")
     void p3_unitUnderTower() {
-        NormalizationResult r = normalize("Đơn nguyên 3, Tòa CT3, Khu đô thị Mới Trung Văn");
+        NormalizationResult r = normalize("Đơn nguyên 3, Toà CT3, Khu đô thị Mới Trung Văn");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
 
@@ -106,7 +106,7 @@ class BuildingLibraryPhase2ParentTest {
     }
 
     @Test
-    @DisplayName("P4 Khối A + Tòa tháp B")
+    @DisplayName("P4 Khối A + Toà tháp B")
     void p4_blockUnderTower() {
         NormalizationResult r = normalize("block a tower b");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
@@ -128,10 +128,10 @@ class BuildingLibraryPhase2ParentTest {
     }
 
     @Test
-    @DisplayName("P5 cùng CT1 khác KĐT → hai tòa khác parent")
+    @DisplayName("P5 cùng CT1 khác KĐT → hai toà khác parent")
     void p5_sameCodeDifferentParent() {
-        library.resolveAfterNormalize(normalize("Tòa CT1, Khu đô thị Green"));
-        library.resolveAfterNormalize(normalize("Tòa CT1, Khu đô thị Blue"));
+        library.resolveAfterNormalize(normalize("Toà CT1, Khu đô thị Green"));
+        library.resolveAfterNormalize(normalize("Toà CT1, Khu đô thị Blue"));
 
         Building green = byKey(BuildingLibraryService.buildingMatchKey("Green"));
         Building blue = byKey(BuildingLibraryService.buildingMatchKey("Blue"));
@@ -145,12 +145,12 @@ class BuildingLibraryPhase2ParentTest {
     @Test
     @DisplayName("P6 gọi lại P1 → cùng id, parent không đổi")
     void p6_idempotentParent() {
-        library.resolveAfterNormalize(normalize("Tòa CT2A, Chung cư HBI"));
+        library.resolveAfterNormalize(normalize("Toà CT2A, Chung cư HBI"));
         Building ct2a = byKey("ct2a");
         Integer parent = ct2a.getParentBuildingId();
         Integer id = ct2a.getId();
 
-        library.resolveAfterNormalize(normalize("Tòa CT2A, Chung cư HBI"));
+        library.resolveAfterNormalize(normalize("Toà CT2A, Chung cư HBI"));
         assertThat(byKey("ct2a").getId()).isEqualTo(id);
         assertThat(byKey("ct2a").getParentBuildingId()).isEqualTo(parent);
         assertThat(store.buildings().values().stream().filter(b -> "ct2a".equals(b.getMatchKey())).count())
@@ -175,9 +175,9 @@ class BuildingLibraryPhase2ParentTest {
     }
 
     @Test
-    @DisplayName("P11 CT2A + HBI → selectedBuilding là tòa CT2A, không lấy HBI")
+    @DisplayName("P11 CT2A + HBI → selectedBuilding là toà CT2A, không lấy HBI")
     void p11_selectedIsTower() {
-        NormalizationResult r = normalize("Tòa CT2A, Chung cư HBI, Khu đô thị Nam An Khánh");
+        NormalizationResult r = normalize("Toà CT2A, Chung cư HBI, Khu đô thị Nam An Khánh");
         Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
         BuildingAttachment primary = library.selectPrimary(r, map);
         Building ct2a = byKey("ct2a");
@@ -191,7 +191,7 @@ class BuildingLibraryPhase2ParentTest {
     @Test
     @DisplayName("P9 không đổi câu chuẩn hóa")
     void p9_normalizeUnchanged() {
-        NormalizationResult r = normalize("Tòa CT2A, Chung cư HBI, Khu đô thị Nam An Khánh");
+        NormalizationResult r = normalize("Toà CT2A, Chung cư HBI, Khu đô thị Nam An Khánh");
         String detail = r.normalizedDetailAddress();
         library.resolveAfterNormalize(r);
         assertThat(r.normalizedDetailAddress()).isEqualTo(detail);
@@ -199,9 +199,20 @@ class BuildingLibraryPhase2ParentTest {
     }
 
     @Test
+    @DisplayName("P11 KĐT không nhận cha dù lần sau bị khớp như chung cư")
+    void p11_urbanNeverGetsParent() {
+        library.resolveAfterNormalize(normalize("Khu đô thị Gemek 1"));
+        library.resolveAfterNormalize(normalize("Chung cư Gemek 1, Khu đô thị An Khánh"));
+
+        Building gemek = byKey("gemek1");
+        assertThat(gemek.getBuildingType()).isEqualTo("PROJECT");
+        assertThat(gemek.getParentBuildingId()).isNull();
+    }
+
+    @Test
     @DisplayName("P10 Gemek 2 + KĐT → gemek parent = KĐT")
     void p10_gemekUnderUrban() {
-        library.resolveAfterNormalize(normalize("Tòa Gemek 2, Khu đô thị Nam An Khánh"));
+        library.resolveAfterNormalize(normalize("Toà Gemek 2, Khu đô thị Nam An Khánh"));
         Building gemek = byKey("gemek2");
         Building kdt = byKey(BuildingLibraryService.buildingMatchKey("Nam An Khánh"));
         assertThat(gemek.getParentBuildingId()).isEqualTo(kdt.getId());

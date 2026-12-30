@@ -47,7 +47,7 @@ public final class DuplicateComponentResolver {
             if (indexes.size() < 2) continue;
 
             // Group A/B: merge only when same semantic role AND same compare key
-            // (Tòa A ≠ Chung cư A even though both values fold to "a").
+            // (Toà A ≠ Chung cư A even though both values fold to "a").
             Map<String, List<Integer>> byRoleAndValue = new LinkedHashMap<>();
             for (int idx : indexes) {
                 RecognizedComponent c = input.get(idx);

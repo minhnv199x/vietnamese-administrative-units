@@ -58,7 +58,9 @@ class VadsResponseContractV121Test {
                 new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()),
                 rules,
                 new vn.pmtn.vnadmin.building.BuildingLibraryService(
-                        new vn.pmtn.vnadmin.building.InMemoryBuildingLibraryStore()));
+                        new vn.pmtn.vnadmin.building.InMemoryBuildingLibraryStore()),
+                new vn.pmtn.vnadmin.address.AddressLibraryService(
+                        new vn.pmtn.vnadmin.address.InMemoryAddressLibraryStore()));
     }
 
     @Test

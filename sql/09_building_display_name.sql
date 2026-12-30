@@ -7,7 +7,7 @@ ALTER TABLE building
             CASE building_type
                 WHEN 'PROJECT' THEN CONCAT('KĐT ', name)
                 WHEN 'COMPLEX' THEN CONCAT('Chung cư ', name)
-                WHEN 'BUILDING' THEN CONCAT('Tòa ', name)
+                WHEN 'BUILDING' THEN CONCAT('Toà ', name)
                 WHEN 'BLOCK' THEN CONCAT('Khối ', name)
                 WHEN 'UNIT_BLOCK' THEN CONCAT('Đơn nguyên ', name)
                 ELSE name

@@ -11,7 +11,7 @@ public enum SenseCondition {
     NUMERIC_VALUE,
     /** Value starts with a letter: {@code Đ. Nguyễn Trãi}. */
     NAME_VALUE,
-    /** Numeric value and the address contains another building component: {@code T. 5, Tòa A}. */
+    /** Numeric value and the address contains another building component: {@code T. 5, Toà A}. */
     BUILDING_CONTEXT_NUMERIC,
     /**
      * Code (glued or separated) when the address also has a medical facility cue

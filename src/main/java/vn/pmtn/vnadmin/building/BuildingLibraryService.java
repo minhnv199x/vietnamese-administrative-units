@@ -11,9 +11,7 @@ import vn.pmtn.vnadmin.building.entity.Building;
 import vn.pmtn.vnadmin.normalization.ComponentValueGate;
 import vn.pmtn.vnadmin.normalization.DuplicateComponentResolver;
 import vn.pmtn.vnadmin.normalization.NormalizationResult;
-import vn.pmtn.vnadmin.normalization.NormalizationStatus;
 import vn.pmtn.vnadmin.normalization.RecognizedComponent;
-import vn.pmtn.vnadmin.normalization.StatusEvaluator;
 import vn.pmtn.vnadmin.normalization.admin.SelectedAdministrativeUnit;
 import vn.pmtn.vnadmin.normalization.rules.ComponentType;
 import vn.pmtn.vnadmin.normalization.text.VadsText;
@@ -23,7 +21,7 @@ import vn.pmtn.vnadmin.normalization.text.VadsText;
  * when the same request mentions cluster / tower / block / unit.
  * <p>
  * Match order (same ward): (1) exact normalized alias → (2) core {@code match_key},
- * both filtered by parent context. Identity ignores VADS label role (Tòa vs Chung cư)
+ * both filtered by parent context. Identity ignores VADS label role (Toà vs Chung cư)
  * except for ranking which level is parent.
  */
 @Service
@@ -36,6 +34,7 @@ public class BuildingLibraryService {
     static final int RANK_TOWER = 30;
     static final int RANK_BLOCK = 40;
     static final int RANK_UNIT = 50;
+    static final int MAX_BUILDING_NAME_LENGTH = 40;
 
     private static final Pattern NOISE_TOKEN = Pattern.compile("\\b(tower|thap)\\b");
     private static final Pattern GLUED_NOISE = Pattern.compile("(tower|thap)");
@@ -51,10 +50,7 @@ public class BuildingLibraryService {
      */
     public Map<RecognizedComponent, BuildingAttachment> resolveAfterNormalize(NormalizationResult result) {
         Map<RecognizedComponent, BuildingAttachment> out = new IdentityHashMap<>();
-        if (result == null || result.status() != NormalizationStatus.NORMALIZED) {
-            return out;
-        }
-        if (StatusEvaluator.hasBlocking(result.warnings())) {
+        if (result == null || result.selected() == null || result.components() == null) {
             return out;
         }
         for (RecognizedComponent c : result.components()) {
@@ -72,7 +68,9 @@ public class BuildingLibraryService {
         List<Node> nodes = new ArrayList<>();
         for (RecognizedComponent c : result.components()) {
             Node n = toNode(c);
-            if (n != null) nodes.add(n);
+            if (n == null) continue;
+            if (isOverlongName(c.value())) continue;
+            nodes.add(n);
         }
         nodes.sort(Comparator.comparingInt((Node n) -> n.rank).thenComparingInt(n -> n.component.inputIndex()));
 
@@ -100,7 +98,7 @@ public class BuildingLibraryService {
                 }
                 store.ensureAlias(chosen, n.aliasRaw, n.aliasNorm, n.role);
                 store.touchUsage(chosen);
-                if (parentId != null) {
+                if (parentId != null && canHaveParent(chosen)) {
                     store.assignParentIfEmpty(chosen, parentId);
                 }
                 out.put(n.component, BuildingAttachment.from(chosen));
@@ -111,7 +109,7 @@ public class BuildingLibraryService {
             Building created = store.createCandidate(
                     n.component.value(), n.role, n.matchKey,
                     provinceCode, provinceName, wardCode, wardName,
-                    n.aliasRaw, n.aliasNorm, parentId, n.buildingType);
+                    n.aliasRaw, n.aliasNorm, canHaveParent(n.buildingType) ? parentId : null, n.buildingType);
             out.put(n.component, BuildingAttachment.from(created));
             resolved.add(new Resolved(n.rank, created));
         }
@@ -152,12 +150,22 @@ public class BuildingLibraryService {
     }
 
     static boolean picksStrongestWithoutParent(int rank) {
-        return rank == RANK_URBAN || rank == RANK_COMPLEX;
+        return rank == RANK_URBAN || rank == RANK_COMPLEX || rank == RANK_TOWER;
+    }
+
+    /** KĐT / PROJECT is the top of the building tree and never takes a parent. */
+    static boolean canHaveParent(String buildingType) {
+        return buildingType != null && !"PROJECT".equals(buildingType);
+    }
+
+    static boolean canHaveParent(Building building) {
+        return building != null && canHaveParent(building.getBuildingType());
     }
 
     /**
-     * Parent filter. Multiple same-key buildings under different parents are not interchangeable
-     * for towers. KĐT / chung cư may keep parented duplicates so {@link #chooseStrongest} can pick one.
+     * Parent filter. Request with no parent prefers orphans; if none remain, KĐT / chung cư / toà
+     * keep parented duplicates so {@link #chooseStrongest} can pick one. Request with parent P
+     * keeps buildings whose parent is P or still null.
      */
     static List<Building> filterByParent(List<Building> hits, Integer parentId) {
         return filterByParent(hits, parentId, RANK_TOWER);
@@ -274,7 +282,11 @@ public class BuildingLibraryService {
     }
 
     static boolean isLibraryComponent(RecognizedComponent c) {
-        return toNode(c) != null;
+        return toNode(c) != null && !isOverlongName(c == null ? null : c.value());
+    }
+
+    static boolean isOverlongName(String value) {
+        return value != null && value.trim().length() > MAX_BUILDING_NAME_LENGTH;
     }
 
     static String aliasRaw(RecognizedComponent c) {
@@ -307,7 +319,7 @@ public class BuildingLibraryService {
             return matchKey.chars().anyMatch(ch -> Character.isLetterOrDigit(ch));
         }
         if (rank >= RANK_TOWER) {
-            // Tòa B / tháp A are real locatable towers even with a 1-letter code.
+            // Toà B / tháp A are real locatable towers even with a 1-letter code.
             return matchKey.chars().anyMatch(Character::isLetter);
         }
         if (matchKey.length() < 2) return false;
@@ -340,6 +352,11 @@ public class BuildingLibraryService {
             return atRank.get(0);
         }
         return null;
+    }
+
+    public BuildingAttachment findAttachment(Integer buildingId) {
+        Building building = store.findById(buildingId);
+        return building == null ? null : BuildingAttachment.from(building);
     }
 
     public List<BuildingAttachment> attachmentsInOrder(NormalizationResult result) {

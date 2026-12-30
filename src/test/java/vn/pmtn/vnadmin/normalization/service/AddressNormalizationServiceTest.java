@@ -33,7 +33,9 @@ class AddressNormalizationServiceTest {
     private final AddressNormalizationService service = new AddressNormalizationService(
             new SelectedAdministrativeUnitResolver(wardRepository, provinceRepository, unitRepository),
             new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()), rules,
-            new BuildingLibraryService(new InMemoryBuildingLibraryStore()));
+            new BuildingLibraryService(new InMemoryBuildingLibraryStore()),
+            new vn.pmtn.vnadmin.address.AddressLibraryService(
+                    new vn.pmtn.vnadmin.address.InMemoryAddressLibraryStore()));
 
     private void givenLangWard() {
         Ward ward = new Ward();
@@ -71,9 +73,9 @@ class AddressNormalizationServiceTest {
         assertThat(r.wardCode()).isEqualTo("00199");
         assertThat(r.rawDetailAddress()).isEqualTo("số 20 ngõ 5 ngõ 7 láng hạ, quận đống đa");
         assertThat(r.partialNormalized()).isNull();
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 20, Ngõ 5, Ngõ 7, Láng Hạ");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 20, Ngõ 5, Ngõ 7, Láng Hạ");
         assertThat(r.normalizedFullAddress())
-                .isEqualTo("Số nhà 20, Ngõ 5, Ngõ 7, Láng Hạ, Phường Láng, Thành phố Hà Nội");
+                .isEqualTo("Số 20, Ngõ 5, Ngõ 7, Láng Hạ, Phường Láng, Thành phố Hà Nội");
         assertThat(r.normalizedFullAddress()).doesNotContain("Đống Đa");
         assertThat(r.components().get("houseNumber")).extracting(ComponentValue::value).containsExactly("20");
         assertThat(r.components().get("alley")).extracting(ComponentValue::value).containsExactly("5", "7");
@@ -139,5 +141,20 @@ class AddressNormalizationServiceTest {
 
         assertThatThrownBy(() -> service.normalize(new AddressNormalizeRequest("số 1", "số 1", "99999")))
                 .isInstanceOf(InvalidWardCodeException.class);
+    }
+
+    @Test
+    void deadlockMessagesAreTreatedAsLockConflicts() {
+        assertThat(AddressNormalizationService.isLockConflict(
+                new RuntimeException("Deadlock found when trying to get lock; try restarting transaction")))
+                .isTrue();
+        assertThat(AddressNormalizationService.isLockConflict(
+                new RuntimeException("Duplicate entry '00235-abc' for key 'uk_address_ward_normalized_hash'")))
+                .isTrue();
+        assertThat(AddressNormalizationService.isLockConflict(
+                new RuntimeException("Record has changed since last read in table 'address'")))
+                .isTrue();
+        assertThat(AddressNormalizationService.isLockConflict(new RuntimeException("duplicate key")))
+                .isFalse();
     }
 }

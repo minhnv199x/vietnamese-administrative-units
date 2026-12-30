@@ -7,12 +7,28 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
-public class GisQueryService {
+public class GisQueryService implements WardBboxLookup {
 
     private final JdbcTemplate jdbcTemplate;
 
     public GisQueryService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @Override
+    public WardBbox findByWardCode(String wardCode) {
+        if (wardCode == null || wardCode.isBlank()) {
+            return null;
+        }
+        try {
+            List<String> rows = jdbcTemplate.query(
+                    "SELECT ST_AsText(bbox) FROM gis_wards WHERE ward_code = ?",
+                    (rs, rowNum) -> rs.getString(1),
+                    wardCode);
+            return rows.stream().findFirst().map(WardBbox::fromWkt).orElse(null);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     public Optional<String> findWardCodeContaining(double lat, double lon, List<String> candidateWardCodes) {

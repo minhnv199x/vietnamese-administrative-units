@@ -1,7 +1,7 @@
 {
   "standard": "VADS",
   "standardVersion": "1.0",
-  "rulesVersion": "1.0.15",
+  "rulesVersion": "1.0.21",
   "country": "Việt Nam",
   "includeCountryInAddress": false,
   "stopWords": ["tại", "gần", "đối diện", "kề", "cách", "at", "near", "opposite"],
@@ -37,7 +37,7 @@
     },
     {
       "type": "STAIRCASE", "order": 40, "label": "Cầu thang", "valueKind": "CODE",
-      "keywords": [ { "text": "cầu thang" }, { "text": "đơn nguyên", "label": "Đơn nguyên" } ]
+      "keywords": [ { "text": "cầu thang" }, { "text": "thang", "label": "Cầu thang" }, { "text": "đơn nguyên", "label": "Đơn nguyên" } ]
     },
     {
       "type": "BLOCK", "order": 50, "label": "Khối", "valueKind": "CODE",
@@ -47,9 +47,9 @@
       ]
     },
     {
-      "type": "HOUSE_NUMBER", "order": 55, "label": "Số nhà", "valueKind": "CODE",
+      "type": "HOUSE_NUMBER", "order": 55, "label": "Số", "valueKind": "CODE",
       "keywords": [
-        { "text": "số nhà" }, { "text": "nhà số", "label": "Số nhà" }, { "text": "số", "label": "Số nhà" }
+        { "text": "số nhà", "label": "Số" }, { "text": "nhà số", "label": "Số" }, { "text": "số", "label": "Số" }
       ]
     },
     {
@@ -67,21 +67,21 @@
     {
       "type": "TOWER", "order": 80, "label": "Tháp", "valueKind": "NAME",
       "keywords": [
-        { "text": "tòa tháp", "label": "Tòa tháp" }, { "text": "tháp" },
-        { "text": "tower", "label": "Tòa tháp", "suffixAllowed": true }
+        { "text": "toà tháp", "label": "Toà tháp" }, { "text": "tháp" },
+        { "text": "tower", "label": "Toà tháp", "suffixAllowed": true }
       ]
     },
     {
-      "type": "BUILDING", "order": 85, "label": "Tòa", "valueKind": "NAME",
+      "type": "BUILDING", "order": 85, "label": "Toà", "valueKind": "NAME",
       "keywords": [
-        { "text": "tòa nhà", "label": "Tòa nhà" }, { "text": "tòa" },
+        { "text": "toà nhà", "label": "Toà nhà" }, { "text": "toà" },
         { "text": "nhà", "label": "Nhà", "valueKind": "CODE" },
         { "text": "chung cư", "label": "Chung cư" },
         { "text": "sảnh", "label": "Sảnh", "valueKind": "NUMBER_OR_NAME" },
         { "text": "cổng", "label": "Cổng", "valueKind": "NUMBER_OR_NAME" },
-        { "text": "building", "label": "Tòa nhà", "suffixAllowed": true },
-        { "text": "plaza", "label": "Tòa nhà", "suffixAllowed": true, "prefixAllowed": false },
-        { "text": "residence", "label": "Tòa nhà", "suffixAllowed": true, "prefixAllowed": false }
+        { "text": "building", "label": "Toà nhà", "suffixAllowed": true },
+        { "text": "plaza", "label": "Toà nhà", "suffixAllowed": true, "prefixAllowed": false },
+        { "text": "residence", "label": "Toà nhà", "suffixAllowed": true, "prefixAllowed": false }
       ]
     },
     {
@@ -100,8 +100,8 @@
         { "text": "nhà thuốc", "segmentStartOnly": true },
         { "text": "bác sĩ", "segmentStartOnly": true },
         { "text": "vinmec", "segmentStartOnly": true },
-        { "text": "nhà văn hóa", "segmentStartOnly": true },
-        { "text": "nha van hoa", "label": "Nhà văn hóa", "segmentStartOnly": true },
+        { "text": "nhà văn hoá", "label": "Nhà văn hoá", "segmentStartOnly": true },
+        { "text": "nha van hoa", "label": "Nhà văn hoá", "segmentStartOnly": true },
         { "text": "công an", "segmentStartOnly": true },
         { "text": "trường đại học", "segmentStartOnly": true },
         { "text": "trường cao đẳng", "segmentStartOnly": true },
@@ -120,7 +120,7 @@
         { "text": "siêu thị", "segmentStartOnly": true },
         { "text": "trung tâm thương mại", "segmentStartOnly": true },
         { "text": "ngân hàng", "segmentStartOnly": true },
-        { "text": "ủy ban nhân dân", "segmentStartOnly": true },
+        { "text": "uỷ ban nhân dân", "label": "Uỷ ban nhân dân", "segmentStartOnly": true },
         { "text": "ubnd", "segmentStartOnly": true },
         { "text": "nhà máy", "segmentStartOnly": true },
         { "text": "xí nghiệp", "segmentStartOnly": true },
@@ -135,7 +135,7 @@
     },
     {
       "type": "LANE", "order": 110, "label": "Ngách", "valueKind": "NUMBER_OR_NAME",
-      "keywords": [ { "text": "ngách" }, { "text": "hẻm", "label": "Hẻm" } ]
+      "keywords": [ { "text": "ngách" }, { "text": "nghách", "label": "Ngách" }, { "text": "hẻm", "label": "Hẻm" } ]
     },
     {
       "type": "ALLEY", "order": 120, "label": "Ngõ", "valueKind": "NUMBER_OR_NAME",
@@ -167,7 +167,8 @@
       "type": "HAMLET", "order": 150, "label": "Thôn", "valueKind": "NUMBER_OR_NAME",
       "keywords": [
         { "text": "thôn" }, { "text": "xóm", "label": "Xóm" }, { "text": "ấp", "label": "Ấp" },
-        { "text": "bản", "label": "Bản" }, { "text": "buôn", "label": "Buôn" }, { "text": "sóc", "label": "Sóc" },
+        { "text": "bản", "label": "Bản" }, { "text": "buôn", "label": "Buôn" },
+        { "text": "sóc", "label": "Sóc", "segmentStartOnly": true },
         { "text": "làng", "label": "Làng" }, { "text": "khóm", "label": "Khóm" }
       ]
     },
@@ -324,16 +325,12 @@
     "starlake",
     "gamuda",
     "celadon",
-    "vinhomes",
-    "vinhome",
     "time city",
     "times city",
     "time cty",
     "times cty",
     "an binh city",
     "the manor",
-    "pacific place",
-    "golden palace",
     "green park",
     "ciputra",
     "splendora",

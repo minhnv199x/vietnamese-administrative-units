@@ -46,10 +46,10 @@ class DuplicateComponentResolverTest {
     void testA_towerAndApartmentComplexAreNotDuplicates() {
         NormalizationResult r = normalize("TÒA B CHUNG CƯ SÔNG NHUỆ, KIẾN HƯNG, HÀ ĐÔNG", LANG);
 
-        assertThat(textsOf(r, ComponentType.BUILDING)).anyMatch(t -> t.contains("Tòa") && t.contains("B"));
+        assertThat(textsOf(r, ComponentType.BUILDING)).anyMatch(t -> t.contains("Toà") && t.contains("B"));
         assertThat(textsOf(r, ComponentType.BUILDING)).anyMatch(t -> t.contains("Chung cư") && t.contains("Sông Nhuệ"));
         assertThat(codes(r)).doesNotContain(WarningCode.DUPLICATE_COMPONENT);
-        assertThat(r.normalizedDetailAddress()).contains("Tòa").contains("Chung cư");
+        assertThat(r.normalizedDetailAddress()).contains("Toà").contains("Chung cư");
     }
 
     @Test
@@ -188,10 +188,10 @@ class DuplicateComponentResolverTest {
 
     @Test
     void spanRelationClassifiesOverlapAndContainment() {
-        RecognizedComponent outer = new RecognizedComponent(ComponentType.BUILDING, "Tòa", "F15A16",
-                "Tòa F15A16", "TÒA F15A16", "F15A16", 0, 10, ComponentSource.KEYWORD, 0, null);
-        RecognizedComponent inner = new RecognizedComponent(ComponentType.BUILDING, "Tòa", "F",
-                "Tòa F", "TÒA F", "F", 0, 5, ComponentSource.KEYWORD, 1, null);
+        RecognizedComponent outer = new RecognizedComponent(ComponentType.BUILDING, "Toà", "F15A16",
+                "Toà F15A16", "TÒA F15A16", "F15A16", 0, 10, ComponentSource.KEYWORD, 0, null);
+        RecognizedComponent inner = new RecognizedComponent(ComponentType.BUILDING, "Toà", "F",
+                "Toà F", "TÒA F", "F", 0, 5, ComponentSource.KEYWORD, 1, null);
         RecognizedComponent disjoint = new RecognizedComponent(ComponentType.BUILDING, "Chung cư", "ABC",
                 "Chung cư ABC", "CC ABC", "ABC", 20, 26, ComponentSource.ABBREVIATION, 2, null);
 

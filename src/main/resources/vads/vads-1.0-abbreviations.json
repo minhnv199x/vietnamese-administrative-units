@@ -1,7 +1,7 @@
 {
   "standard": "VADS",
   "standardVersion": "1.0",
-  "abbreviationsVersion": "1.0.6",
+  "abbreviationsVersion": "1.0.8",
   "entries": [
     { "abbr": "kđt", "senses": [ { "when": "ANY", "type": "URBAN_AREA", "label": "Khu đô thị" } ] },
     { "abbr": "kđtm", "senses": [ { "when": "ANY", "type": "URBAN_AREA", "label": "Khu đô thị mới" } ] },
@@ -65,14 +65,14 @@
     {
       "abbr": "ct",
       "senses": [
-        { "when": "GLUED_CODE", "type": "BUILDING", "label": "Tòa", "keepPrefix": true },
-        { "when": "SEPARATED_CODE", "type": "BUILDING", "label": "Tòa" }
+        { "when": "GLUED_CODE", "type": "BUILDING", "label": "Toà", "keepPrefix": true },
+        { "when": "SEPARATED_CODE", "type": "BUILDING", "label": "Toà" }
       ],
-      "ambiguousWith": [ "Chung cư", "Tòa" ]
+      "ambiguousWith": [ "Chung cư", "Toà" ]
     },
     {
       "abbr": "sn",
-      "senses": [ { "when": "SEPARATED_CODE", "type": "HOUSE_NUMBER", "label": "Số nhà" } ],
+      "senses": [ { "when": "SEPARATED_CODE", "type": "HOUSE_NUMBER", "label": "Số" } ],
       "ambiguousWith": [ "Số nhà" ]
     },
     {
@@ -120,7 +120,7 @@
     {
       "abbr": "t",
       "senses": [ { "when": "BUILDING_CONTEXT_NUMERIC", "type": "FLOOR", "label": "Tầng" } ],
-      "ambiguousWith": [ "Tỉnh", "Tầng", "Tòa" ]
+      "ambiguousWith": [ "Tỉnh", "Tầng", "Toà" ]
     },
     { "abbr": "h", "senses": [], "ambiguousWith": [ "Huyện", "Hẻm" ] },
     { "abbr": "k", "senses": [], "ambiguousWith": [ "Kiệt" ] },
@@ -130,7 +130,7 @@
         { "when": "SEPARATED_CODE", "type": "BUILDING", "label": "TT" },
         { "when": "NAME_VALUE", "type": "RESIDENTIAL_AREA", "label": "Khu tập thể" }
       ],
-      "ambiguousWith": [ "Thị trấn", "Trung tâm", "Tòa", "Khu tập thể" ]
+      "ambiguousWith": [ "Thị trấn", "Trung tâm", "Toà", "Khu tập thể" ]
     },
     {
       "abbr": "ng",

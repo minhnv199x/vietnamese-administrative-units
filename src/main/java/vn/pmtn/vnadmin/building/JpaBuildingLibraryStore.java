@@ -27,6 +27,13 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
 
     @Override
     @Transactional(readOnly = true)
+    public Building findById(Integer id) {
+        if (id == null) return null;
+        return buildingRepository.findById(id).orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Building> findByAliasNormalized(String wardCode, String aliasNormalized) {
         return buildingRepository.findByWardAndAliasNormalized(wardCode, aliasNormalized, ACTIVE);
     }
@@ -77,7 +84,7 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
         b.setProvinceName(provinceName);
         b.setWardCode(wardCode);
         b.setWardName(wardName);
-        b.setParentBuildingId(parentBuildingId);
+        b.setParentBuildingId(BuildingLibraryService.canHaveParent(b.getBuildingType()) ? parentBuildingId : null);
         b.setBuildingStatus("PENDING");
         b.setLocationStatus("EMPTY");
         b.setCreatedSource("API");
@@ -139,6 +146,7 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
     @Transactional
     public void assignParentIfEmpty(Building child, Integer parentBuildingId) {
         if (child == null || parentBuildingId == null) return;
+        if (!BuildingLibraryService.canHaveParent(child)) return;
         if (parentBuildingId.equals(child.getId())) return;
         if (child.getParentBuildingId() != null) return;
         child.setParentBuildingId(parentBuildingId);

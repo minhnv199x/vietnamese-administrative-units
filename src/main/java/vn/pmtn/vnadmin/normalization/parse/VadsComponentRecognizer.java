@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import vn.pmtn.vnadmin.normalization.ComponentSource;
+import vn.pmtn.vnadmin.normalization.ComponentValueGate;
 import vn.pmtn.vnadmin.normalization.RecognizedComponent;
 import vn.pmtn.vnadmin.normalization.UnresolvedComponent;
 import vn.pmtn.vnadmin.normalization.VadsWarning;
@@ -41,6 +42,8 @@ public class VadsComponentRecognizer {
     private static final Pattern HOUSE_WITH_LOT_CODE =
             Pattern.compile("^(\\d+[A-Z]?)((BT|LK)\\d+[A-Z]?(?:[-.]\\d+[A-Z]?)?)$");
     private static final Pattern APARTMENT_CODE = Pattern.compile("^[A-Z]{1,2}\\d{3,4}[A-Z]?$");
+    /** {@code B6-04}, {@code A20.05}: floor/unit codes that look like tower codes until a named tower follows. */
+    private static final Pattern APARTMENT_UNIT_CODE = Pattern.compile("^[A-Z]{1,2}\\d{1,2}[-./]\\d{1,2}[A-Z]?$");
     private static final Pattern APARTMENT_NUMBER = Pattern.compile("^\\d{3,4}[A-Z]?$");
     /** Tower codes like {@code CT1}/{@code HH12} that may still accept a trailing letter cluster ({@code CT1 A}). */
     private static final Pattern BUILDING_CODE_NEEDS_LETTER_TAIL =
@@ -99,6 +102,9 @@ public class VadsComponentRecognizer {
                 produced.add(items[s]);
             } else {
                 Object resolved = fromAbbreviation(run, segment, buildingContext, medicalContext);
+                if (resolved == null) {
+                    resolved = phoStreetFromPAbbreviation(run, segment, previousComponent, medicalContext);
+                }
                 produced.add(resolved != null ? resolved : ambiguousAbbreviation(run, segment));
             }
             for (Object item : produced) {
@@ -131,6 +137,7 @@ public class VadsComponentRecognizer {
         reclassifyUnitCodeBesideNamedTower(components);
         reclassifyHouseNumberBeforeTowerCode(components);
         mergeBuildingCodeLetterTail(run, components, unresolved);
+        mergeDashSeparatedStreetNames(run, components);
         // Promotions may resolve spans that initially emitted COMPONENT_TYPE_UNRESOLVED — drop stale warnings.
         scrubStaleUnresolvedTypeWarnings(run, unresolved);
         return new RecognitionResult(List.copyOf(components), List.copyOf(unresolved), List.copyOf(run.warnings));
@@ -161,6 +168,10 @@ public class VadsComponentRecognizer {
             label = explicitCorrection
                     ? keyword.label()
                     : typedLabel(run.tokens, segment.anchor().start(), segment.anchor().end());
+            String canonical = keyword.label() != null && !keyword.label().isBlank()
+                    ? keyword.label()
+                    : VadsText.capitalize(keyword.text());
+            label = VadsText.canonicalizeTonePlacement(label, canonical);
         } else {
             label = keyword.label();
         }
@@ -259,6 +270,44 @@ public class VadsComponentRecognizer {
                     && MEDICAL_ABBR_FOLDS.contains(VadsText.foldKey(anchor.abbreviation().abbr()))) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * {@code 53 P. TRIỀU KHÚC}: dotted {@code P.} plus a letter name after a house number is Phố, not Phòng/Phường.
+     * {@code P.302} stays a room because the value is numeric.
+     */
+    private RecognizedComponent phoStreetFromPAbbreviation(Run run, Segment segment, RecognizedComponent previous,
+                                                           boolean medicalContext) {
+        if (medicalContext || segment.anchor() == null || segment.anchor().abbreviation() == null) return null;
+        if (!"p".equals(segment.anchor().abbreviation().form().fold()) || segment.anchor().glued()) return null;
+        if (!run.tokens.get(segment.start()).dotted()) return null;
+        if (segment.valueEnd() <= segment.valueStart()) return null;
+        String first = run.tokens.get(segment.valueStart()).bare();
+        if (first.isEmpty() || !Character.isLetter(first.charAt(0))) return null;
+        for (int i = segment.valueStart(); i < segment.valueEnd(); i++) {
+            if (VadsText.containsDigit(run.tokens.get(i).bare())) return null;
+        }
+        ComponentType prev = previous == null ? null : previous.type();
+        if (prev != ComponentType.HOUSE_NUMBER && prev != ComponentType.STREET
+                && (prev == null || !prev.opensStreetContext())) {
+            return null;
+        }
+        String formatted = formatName(run, segment.valueStart(), segment.valueEnd(),
+                rules.component(ComponentType.STREET).preserveValueCase());
+        StreetParts street = resolveStreet(run, "Phố", formatted);
+        return component(run, ComponentType.STREET, street.label(), street.value(), segment.start(),
+                segment.valueStart(), segment.end(), ComponentSource.ABBREVIATION);
+    }
+
+    private static boolean dashBefore(Run run, int spanStart) {
+        for (int i = spanStart - 1; i >= 0; i--) {
+            Token token = run.tokens.get(i);
+            if (!token.separator()) return false;
+            String text = token.text();
+            if ("-".equals(text) || "_".equals(text) || "–".equals(text) || "—".equals(text)) return true;
+            if (",".equals(text) || ";".equals(text) || "|".equals(text)) return false;
         }
         return false;
     }
@@ -362,6 +411,16 @@ public class VadsComponentRecognizer {
         }
         if (a >= b) return out;
 
+        // "T9 TIME CITY - LẤY MẪU Ở SẢNH": operational notes are not streets or place names.
+        if (ComponentValueGate.looksLikeOperationalNote(slice(run, a, b))) {
+            String text = slice(run, a, b);
+            run.warnings.add(VadsWarning.nonAddress(FIELD, text,
+                    "Chỉ dẫn / từ định hướng không thuộc cấu trúc địa chỉ."));
+            out.add(unresolved(run, a, b, WarningCode.COMPONENT_TYPE_UNRESOLVED,
+                    List.of(ComponentType.LANDMARK, ComponentType.ORGANIZATION)));
+            return out;
+        }
+
         // "…, LIỀN KỀ, ngách…" after an already recognized house number → append to that number.
         if (context == ComponentType.HOUSE_NUMBER
                 && HouseNumberDescriptors.covers(rules, scanner, run.tokens, a, b, null)) {
@@ -401,6 +460,17 @@ public class VadsComponentRecognizer {
         KeywordRule suffix = suffixKeyword(run.tokens, b - 1);
         if (suffix != null && b - 1 > a) {
             out.add(component(run, suffix.type(), "", formatName(run, a, b, false), a, b, ComponentSource.KEYWORD));
+        } else if (context == ComponentType.HAMLET || context == ComponentType.RESIDENTIAL_GROUP) {
+            // "THÔN 7 NGỌC ĐƯỜNG" / "TỔ 3 ĐA SỸ": the following place name is a valid hamlet value.
+            out.add(component(run, ComponentType.HAMLET, "", formatName(run, a, b, false), a, b,
+                    ComponentSource.CONTEXT_INFERENCE));
+        } else if (context == ComponentType.STREET && dashBefore(run, a)) {
+            // "LÝ THƯỜNG KIỆT - TRẦN HƯNG ĐẠO": the name after a spaced dash is the second street.
+            String text = slice(run, a, b);
+            run.warnings.add(VadsWarning.of(WarningCode.STREET_UNVERIFIED, FIELD, text));
+            StreetParts street = inferredStreet(run, formatName(run, a, b, false));
+            out.add(component(run, ComponentType.STREET, street.label(), street.value(), a, b,
+                    ComponentSource.CONTEXT_INFERENCE));
         } else if (context != null && context.opensStreetContext()) {
             // Prefer known KĐT brand over guessing a street ("…, VINHOME RIVERSIDE").
             int brandEnd = urbanBrandEnd(run.tokens, a, b);
@@ -421,8 +491,9 @@ public class VadsComponentRecognizer {
                 out.add(component(run, ComponentType.STREET, street.label(), street.value(), a, b,
                         ComponentSource.CONTEXT_INFERENCE));
             }
-        } else if (isAreaNameAfterTowerCode(previousComponent) || isAreaNameAfterSubdivisionCode(previousComponent)) {
-            // After "TT 02" / patterned "L4" / "Khu E": remaining name is the complex / urban area.
+        } else if (isAreaNameAfterTowerCode(previousComponent) || isAreaNameAfterSubdivisionCode(previousComponent)
+                || isAreaNameAfterNamedBuilding(previousComponent, run, a, b)) {
+            // After "TT 02" / patterned "L4" / "Khu E" / "Chung cư Gemek": remaining name is the complex / area.
             out.add(component(run, ComponentType.URBAN_AREA, "", formatName(run, a, b, false),
                     a, b, ComponentSource.CONTEXT_INFERENCE));
         } else if (isKnownLandmarkName(run, a, b)) {
@@ -431,7 +502,7 @@ public class VadsComponentRecognizer {
                     a, b, ComponentSource.CONTEXT_INFERENCE));
         } else if (isClinicalDepartmentName(run, a, b)
                 && hasType(alreadyRecognized, ComponentType.ORGANIZATION)) {
-            // "…, Phục hồi chức năng, Tòa 10, BV …" — department name only when a facility/org is already present.
+            // "…, Phục hồi chức năng, Toà 10, BV …" — department name only when a facility/org is already present.
             // Alone stays COMPONENT_TYPE_UNRESOLVED (may be a service phrase, not a place).
             out.add(component(run, ComponentType.ORGANIZATION, "", formatName(run, a, b, false),
                     a, b, ComponentSource.CONTEXT_INFERENCE));
@@ -443,7 +514,7 @@ public class VadsComponentRecognizer {
                 out.add(component(run, ComponentType.ORGANIZATION, "", formatName(run, a, b, false),
                         a, b, ComponentSource.CONTEXT_INFERENCE));
             } else if (hasType(alreadyRecognized, ComponentType.BUILDING)) {
-                // Room/staircase already co-occur with a building: leftover name is the complex, not another Tòa.
+                // Room/staircase already co-occur with a building: leftover name is the complex, not another Toà.
                 out.add(component(run, ComponentType.URBAN_AREA, "", formatName(run, a, b, false),
                         a, b, ComponentSource.CONTEXT_INFERENCE));
             } else {
@@ -487,7 +558,7 @@ public class VadsComponentRecognizer {
 
     /**
      * After a tower-code building, the next free span is the complex / urban-area name:
-     * {@code TT 02 …}, patterned {@code L4 CIPUTRA}, or keyword {@code Tòa P3, VINHOMES …}.
+     * {@code TT 02 …}, patterned {@code L4 CIPUTRA}, or keyword {@code Toà P3, VINHOMES …}.
      * Does not apply to keyword buildings with a long name ({@code Chung cư Rainbow}, {@code Nhà B3}).
      */
     private static boolean isOrganizationNameSpan(Run run, int a, int b) {
@@ -545,9 +616,23 @@ public class VadsComponentRecognizer {
         if (previous.source() == ComponentSource.PATTERN) return true;
         if (previous.source() != ComponentSource.KEYWORD) return false;
         String label = previous.label();
-        if (!"Tòa".equalsIgnoreCase(label) && !"Tòa nhà".equalsIgnoreCase(label)) return false;
+        if (!VadsText.isToaBuildingLabel(label)) return false;
         String value = previous.value();
         return VadsPatterns.isBuildingCodeLike(value) || (VadsPatterns.isCodeLike(value) && VadsText.containsDigit(value));
+    }
+
+    /** {@code Chung cư Gemek, An Khánh} / {@code Sảnh A, Láng Hạ}: unlabeled place after a named building. */
+    private static boolean isAreaNameAfterNamedBuilding(RecognizedComponent previous, Run run, int a, int b) {
+        if (previous == null) return false;
+        if (previous.type() != ComponentType.BUILDING && previous.type() != ComponentType.TOWER) return false;
+        if (a >= b) return false;
+        boolean letter = false;
+        for (int i = a; i < b; i++) {
+            String bare = run.tokens.get(i).bare();
+            if (VadsText.containsDigit(bare)) return false;
+            if (!bare.isEmpty() && Character.isLetter(bare.charAt(0))) letter = true;
+        }
+        return letter;
     }
 
     /**
@@ -663,6 +748,19 @@ public class VadsComponentRecognizer {
         }
     }
 
+    /**
+     * {@code Tài} in {@code Phạm Tuấn Tài} folds to the same key as stop-word {@code tại}.
+     * Accented tokens only match a stop-word when the tone marks also match.
+     */
+    private static boolean stopWordMarksMatch(List<Token> tokens, int start, int len, String foldKey) {
+        if (len != 1) return true;
+        String marks = tokens.get(start).form().marks();
+        if (marks.isEmpty()) return true;
+        if ("tai".equals(foldKey)) return marks.equals(VadsText.marks("tại"));
+        if ("gan".equals(foldKey)) return marks.equals(VadsText.marks("gần"));
+        return true;
+    }
+
     /** Token count (1–2) of a stop-word at the start (or, if {@code fromEnd}, end) of {@code [a,b)}; 0 if none. */
     private int stopWordLength(List<Token> tokens, int a, int b, boolean fromEnd) {
         for (int len = Math.min(2, b - a); len >= 1; len--) {
@@ -672,12 +770,12 @@ public class VadsComponentRecognizer {
                 if (!key.isEmpty()) key.append(' ');
                 key.append(VadsText.foldKey(tokens.get(k).bare()));
             }
-            if (rules.isStopWord(key.toString())) return len;
+            if (rules.isStopWord(key.toString()) && stopWordMarksMatch(tokens, s, len, key.toString())) return len;
         }
         return 0;
     }
 
-    /** {@code PARK 10} | {@code P0606} | {@code TIME CITY} → Tòa Park 10 + căn + brand. */
+    /** {@code PARK 10} | {@code P0606} | {@code TIME CITY} → Toà Park 10 + căn + brand. */
     private void promoteParkBeforeUnitAndBrand(Run run, List<RecognizedComponent> components,
                                                List<UnresolvedComponent> unresolved) {
         if (unresolved.isEmpty() || components.size() < 2) return;
@@ -736,7 +834,8 @@ public class VadsComponentRecognizer {
         for (int i = 0; i < components.size(); i++) {
             RecognizedComponent c = components.get(i);
             if (c.type() != ComponentType.BUILDING || c.source() != ComponentSource.PATTERN
-                    || !APARTMENT_CODE.matcher(c.value()).matches()) {
+                    || !(APARTMENT_CODE.matcher(c.value()).matches()
+                    || APARTMENT_UNIT_CODE.matcher(c.value()).matches())) {
                 continue;
             }
             boolean otherTower = false;
@@ -755,7 +854,7 @@ public class VadsComponentRecognizer {
      *
      * <p>Evidence (required): apartment-shaped value ({@code 3–4} digits) plus a tower/building neighbor.
      * With a street present, also require another later {@code HOUSE_NUMBER} (the street address) so we do not
-     * guess {@code 12 Tòa A, Đường X} as a unit. Without a street, the legacy {@code SỐ 1101 CT12 KĐT} path remains.
+     * guess {@code 12 Toà A, Đường X} as a unit. Without a street, the legacy {@code SỐ 1101 CT12 KĐT} path remains.
      *
      * <p>Does not use digit length alone, and does not compare/drop distinct numeric roles as duplicates.
      */
@@ -816,8 +915,8 @@ public class VadsComponentRecognizer {
         boolean towerType = neighbor.type() == ComponentType.BUILDING || neighbor.type() == ComponentType.TOWER;
         if (!towerType) return false;
         boolean codeValue = VadsPatterns.isCodeLike(neighbor.value()) && VadsText.containsDigit(neighbor.value());
-        // Keyword label Tòa / Tòa nhà qualifies even for short codes like "101".
-        boolean toaKeyword = "Tòa".equalsIgnoreCase(neighbor.label()) || "Tòa nhà".equalsIgnoreCase(neighbor.label());
+        // Keyword label Toà / Toà nhà qualifies even for short codes like "101".
+        boolean toaKeyword = VadsText.isToaBuildingLabel(neighbor.label());
         return codeValue || toaKeyword;
     }
 
@@ -868,6 +967,39 @@ public class VadsComponentRecognizer {
             }
             return;
         }
+    }
+
+    /** {@code LÝ THƯỜNG KIỆT - TRẦN HƯNG ĐẠO}: two street names joined by a spaced dash stay one street. */
+    private void mergeDashSeparatedStreetNames(Run run, List<RecognizedComponent> components) {
+        for (int i = 0; i < components.size() - 1; i++) {
+            RecognizedComponent left = components.get(i);
+            RecognizedComponent right = components.get(i + 1);
+            if (left.type() != ComponentType.STREET || right.type() != ComponentType.STREET) continue;
+            if (!dashBetween(run, left, right)) continue;
+            String value = left.value() + " - " + right.value();
+            String label = left.label() == null ? "" : left.label();
+            String text = label.isEmpty() ? value : label + " " + value;
+            components.set(i, new RecognizedComponent(ComponentType.STREET, label, value, text,
+                    left.raw() + " - " + right.raw(), left.rawValue() + " - " + right.rawValue(),
+                    left.rawStart(), right.rawEnd(), left.source(), left.inputIndex(), left.structureStatus()));
+            components.remove(i + 1);
+            i--;
+        }
+    }
+
+    private static boolean dashBetween(Run run, RecognizedComponent left, RecognizedComponent right) {
+        boolean sawDash = false;
+        for (Token token : run.tokens) {
+            int start = run.text.rawStart(token.start());
+            if (start < left.rawEnd() || start >= right.rawStart()) continue;
+            if (token.separator() && ("-".equals(token.text()) || "_".equals(token.text())
+                    || "–".equals(token.text()) || "—".equals(token.text()))) {
+                sawDash = true;
+            } else if (!token.separator()) {
+                return false;
+            }
+        }
+        return sawDash;
     }
 
     private static int exclusiveEndToken(Run run, RecognizedComponent c) {
@@ -1034,7 +1166,7 @@ public class VadsComponentRecognizer {
                 || context == ComponentType.SUBDIVISION;
     }
 
-    /** "PARK 11 TIME CITY" after căn/phòng: name before brand is the tòa / phân khu. */
+    /** "PARK 11 TIME CITY" after căn/phòng: name before brand is the toà / phân khu. */
     private static boolean allowsTrailingUrbanBrand(ComponentType context) {
         return context == ComponentType.UNIT
                 || context == ComponentType.ROOM

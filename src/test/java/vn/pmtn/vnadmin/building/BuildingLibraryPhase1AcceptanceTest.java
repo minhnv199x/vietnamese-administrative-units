@@ -63,15 +63,15 @@ class BuildingLibraryPhase1AcceptanceTest {
     }
 
     @Nested
-    @DisplayName("A — Nhiều cách gọi, một tòa")
+    @DisplayName("A — Nhiều cách gọi, một toà")
     class GroupA {
 
         @Test
-        @DisplayName("A1 Tòa Gemek 2 rồi Chung cư Gemek 2 → cùng mã; ≥2 alias")
+        @DisplayName("A1 Toà Gemek 2 rồi Chung cư Gemek 2 → cùng mã; ≥2 alias")
         void a1_toaThenChungCuSameId() {
             NormalizationResult toa = normalize(
-                    "Tòa Gemek 2, Khu đô thị Nam An Khánh",
-                    "Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà Gemek 2, Khu đô thị Nam An Khánh",
+                    "Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment a1 = attach(toa);
 
             NormalizationResult cc = normalize(
@@ -84,12 +84,12 @@ class BuildingLibraryPhase1AcceptanceTest {
             assertThat(store.aliases()).hasSizeGreaterThanOrEqualTo(2);
             assertThat(store.aliases().values())
                     .extracting(BuildingAlias::getAliasRaw)
-                    .anyMatch(raw -> raw.contains("Tòa"))
+                    .anyMatch(raw -> raw.contains("Toà"))
                     .anyMatch(raw -> raw.contains("Chung cư"));
         }
 
         @Test
-        @DisplayName("A2 Tòa GEMEK2 rồi Tòa Gemek 2 → cùng mã")
+        @DisplayName("A2 Toà GEMEK2 rồi Toà Gemek 2 → cùng mã")
         void a2_gluedThenSpaced() {
             NormalizationResult glued = normalize(
                     "Căn hộ 2515A, Toà GEMEK2",
@@ -107,18 +107,18 @@ class BuildingLibraryPhase1AcceptanceTest {
         }
 
         @Test
-        @DisplayName("A3 Tòa Gemek 2 rồi Tòa Gemek TOWER2 → cùng mã; match_key gemek2")
+        @DisplayName("A3 Toà Gemek 2 rồi Toà Gemek TOWER2 → cùng mã; match_key gemek2")
         void a3_towerNoiseCollapsed() {
             assertThat(BuildingLibraryService.buildingMatchKey("Gemek TOWER2")).isEqualTo("gemek2");
 
             NormalizationResult a = normalize(
-                    "Tòa Gemek 2",
-                    "Tòa Gemek 2, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà Gemek 2",
+                    "Toà Gemek 2, Xã An Khánh, Thành phố Hà Nội");
             Integer id = attach(a).buildingId();
 
             NormalizationResult b = normalize(
-                    "Tòa Gemek TOWER2",
-                    "Tòa Gemek TOWER2, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà Gemek TOWER2",
+                    "Toà Gemek TOWER2, Xã An Khánh, Thành phố Hà Nội");
             assertThat(attach(b).buildingId()).isEqualTo(id);
             assertThat(store.buildings()).hasSize(1);
             assertThat(store.buildings().values().iterator().next().getMatchKey()).isEqualTo("gemek2");
@@ -133,8 +133,8 @@ class BuildingLibraryPhase1AcceptanceTest {
                     "GEMEK 2");
 
             NormalizationResult r = normalize(
-                    "căn 100, tòa gemek 2, kđt nam an khánh",
-                    "căn 100, tòa gemek 2, kđt nam an khánh, Xã An Khánh, Thành phố Hà Nội");
+                    "căn 100, toà gemek 2, kđt nam an khánh",
+                    "căn 100, toà gemek 2, kđt nam an khánh, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment att = attach(r);
 
             assertThat(att.buildingId()).isEqualTo(seeded.getId());
@@ -144,15 +144,15 @@ class BuildingLibraryPhase1AcceptanceTest {
     }
 
     @Nested
-    @DisplayName("B — Không tách vì Tòa / Chung cư")
+    @DisplayName("B — Không tách vì Toà / Chung cư")
     class GroupB {
 
         @Test
         @DisplayName("B1 không tồn tại 2 bản ghi cùng match_key gemek2 chỉ khác role")
         void b1_noDuplicateForLabelRole() {
             attach(normalize(
-                    "Tòa Gemek 2, Khu đô thị Nam An Khánh",
-                    "Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"));
+                    "Toà Gemek 2, Khu đô thị Nam An Khánh",
+                    "Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"));
             attach(normalize(
                     "Chung cư Gemek 2, Khu đô thị Nam An Khánh",
                     "Chung cư Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"));
@@ -165,22 +165,22 @@ class BuildingLibraryPhase1AcceptanceTest {
     }
 
     @Nested
-    @DisplayName("C — Hai phường cùng tên tòa")
+    @DisplayName("C — Hai phường cùng tên toà")
     class GroupC {
 
         @Test
         @DisplayName("C1 CT1 phường khác không nhầm với An Khánh")
         void c1_wardScoped() {
-            store.seedVerified("CT1", "tower", "ct1", OTHER_WARD, "01", "Tòa CT1");
+            store.seedVerified("CT1", "tower", "ct1", OTHER_WARD, "01", "Toà CT1");
             store.seedVerifiedWithLocation(
                     "CT1", "tower", "ct1",
                     AN_KHANH.wardCode(), AN_KHANH.provinceCode(),
-                    "Tòa CT1",
+                    "Toà CT1",
                     new BigDecimal("21.0100000"), new BigDecimal("105.8100000"));
 
             NormalizationResult r = normalize(
-                    "Tòa CT1, Khu đô thị Green",
-                    "Tòa CT1, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà CT1, Khu đô thị Green",
+                    "Toà CT1, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment att = attach(r);
 
             assertThat(att.latitude()).isEqualByComparingTo("21.0100000");
@@ -193,16 +193,16 @@ class BuildingLibraryPhase1AcceptanceTest {
     class GroupD {
 
         @Test
-        @DisplayName("D1 Tòa CT9 gọi 2 lần → cùng mã; 1 PENDING; alias usage tăng")
+        @DisplayName("D1 Toà CT9 gọi 2 lần → cùng mã; 1 PENDING; alias usage tăng")
         void d1_idempotentCreate() {
             NormalizationResult first = normalize(
-                    "Tòa CT9, Khu đô thị Green",
-                    "Tòa CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà CT9, Khu đô thị Green",
+                    "Toà CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment a1 = attach(first);
 
             NormalizationResult second = normalize(
-                    "Tòa CT9, Khu đô thị Green",
-                    "Tòa CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà CT9, Khu đô thị Green",
+                    "Toà CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment a2 = attach(second);
 
             assertThat(a2.buildingId()).isEqualTo(a1.buildingId());
@@ -221,7 +221,7 @@ class BuildingLibraryPhase1AcceptanceTest {
         }
 
         @Test
-        @DisplayName("D2 chuẩn hóa thất bại / không có tòa → không ghi thư viện")
+        @DisplayName("D2 chuẩn hóa thất bại / không có toà → không ghi thư viện")
         void d2_unresolvedOrNoBuildingNoWrite() {
             NormalizationResult r = normalize(
                     "PK 140 CHÙA LÁNG (17H30 PK ĐÓNG CỬA)",
@@ -249,11 +249,11 @@ class BuildingLibraryPhase1AcceptanceTest {
         @DisplayName("E2 Gemek (không số 2) không bắt buộc gộp với Gemek 2")
         void e2_gemekWithoutDigitSeparate() {
             attach(normalize(
-                    "Tòa Gemek 2",
-                    "Tòa Gemek 2, Xã An Khánh, Thành phố Hà Nội"));
+                    "Toà Gemek 2",
+                    "Toà Gemek 2, Xã An Khánh, Thành phố Hà Nội"));
             attach(normalize(
-                    "Tòa Gemek",
-                    "Tòa Gemek, Xã An Khánh, Thành phố Hà Nội"));
+                    "Toà Gemek",
+                    "Toà Gemek, Xã An Khánh, Thành phố Hà Nội"));
 
             assertThat(store.buildings().values())
                     .extracting(Building::getMatchKey)
@@ -262,11 +262,11 @@ class BuildingLibraryPhase1AcceptanceTest {
         }
 
         @Test
-        @DisplayName("E3 Tòa CT1 được tạo / tìm bình thường")
+        @DisplayName("E3 Toà CT1 được tạo / tìm bình thường")
         void e3_ct1Ok() {
             BuildingAttachment a = attach(normalize(
-                    "Tòa CT1, Khu đô thị Green",
-                    "Tòa CT1, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội"));
+                    "Toà CT1, Khu đô thị Green",
+                    "Toà CT1, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội"));
             assertThat(a.buildingId()).isNotNull();
             assertThat(buildingsWithKey("ct1")).isEqualTo(1);
         }
@@ -279,12 +279,12 @@ class BuildingLibraryPhase1AcceptanceTest {
         @Test
         @DisplayName("F1 hai VERIFIED cùng match_key → không gắn, không tạo")
         void f1_twoVerifiedAmbiguous() {
-            store.seedVerified("CT1", "tower", "ct1", AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Tòa CT1 A");
-            store.seedVerified("CT1", "tower", "ct1", AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Tòa CT1 B");
+            store.seedVerified("CT1", "tower", "ct1", AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Toà CT1 A");
+            store.seedVerified("CT1", "tower", "ct1", AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Toà CT1 B");
 
             NormalizationResult r = normalize(
-                    "Tòa CT1, Khu đô thị Green",
-                    "Tòa CT1, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà CT1, Khu đô thị Green",
+                    "Toà CT1, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
             Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
 
             RecognizedComponent building = r.components().stream()
@@ -302,14 +302,14 @@ class BuildingLibraryPhase1AcceptanceTest {
         void f2_twoPendingPickOldest() {
             Building older = store.seedPending(
                     "CT9", "tower", "ct9",
-                    AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Tòa CT9 #old");
+                    AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Toà CT9 #old");
             store.seedPending(
                     "CT9", "tower", "ct9",
-                    AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Tòa CT9 #new");
+                    AN_KHANH.wardCode(), AN_KHANH.provinceCode(), "Toà CT9 #new");
 
             NormalizationResult r = normalize(
-                    "Tòa CT9, Khu đô thị Green",
-                    "Tòa CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà CT9, Khu đô thị Green",
+                    "Toà CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment att = attach(r);
 
             assertThat(att.buildingId()).isEqualTo(older.getId());
@@ -322,7 +322,7 @@ class BuildingLibraryPhase1AcceptanceTest {
     class GroupG {
 
         @Test
-        @DisplayName("G1 Sảnh A không tạo tòa kiểu sảnh")
+        @DisplayName("G1 Sảnh A không tạo toà kiểu sảnh")
         void g1_lobbySkipped() {
             NormalizationResult r = normalize(
                     "P1409 SẢNH A CC THE ZEI",
@@ -345,8 +345,8 @@ class BuildingLibraryPhase1AcceptanceTest {
         @DisplayName("H1 status + câu chuẩn không đổi; thư viện chỉ gắn mã")
         void h1_normalizeUnchanged() {
             NormalizationResult r = normalize(
-                    "Tòa Gemek 2, Khu đô thị Nam An Khánh",
-                    "Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội");
+                    "Toà Gemek 2, Khu đô thị Nam An Khánh",
+                    "Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội");
             assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
             String detailBefore = r.normalizedDetailAddress();
             String addressBefore = r.normalizedAddress();
@@ -371,7 +371,7 @@ class BuildingLibraryPhase1AcceptanceTest {
             store.seedVerifiedWithLocation(
                     "Gemek 2", "tower", "gemek2",
                     AN_KHANH.wardCode(), AN_KHANH.provinceCode(),
-                    "Tòa Gemek 2",
+                    "Toà Gemek 2",
                     new BigDecimal("21.0150000"), new BigDecimal("105.8150000"));
 
             BuildingAttachment att = attach(normalize(
@@ -390,11 +390,11 @@ class BuildingLibraryPhase1AcceptanceTest {
             store.seedVerified(
                     "Gemek 2", "tower", "gemek2",
                     AN_KHANH.wardCode(), AN_KHANH.provinceCode(),
-                    "Tòa Gemek 2");
+                    "Toà Gemek 2");
 
             BuildingAttachment att = attach(normalize(
-                    "Tòa Gemek 2",
-                    "Tòa Gemek 2, Xã An Khánh, Thành phố Hà Nội"));
+                    "Toà Gemek 2",
+                    "Toà Gemek 2, Xã An Khánh, Thành phố Hà Nội"));
 
             assertThat(att.buildingId()).isNotNull();
             assertThat(att.buildingStatus()).isEqualTo("VERIFIED");
@@ -406,8 +406,8 @@ class BuildingLibraryPhase1AcceptanceTest {
         @DisplayName("I3 PENDING mới → không lat/lng")
         void i3_pendingNoCoords() {
             BuildingAttachment att = attach(normalize(
-                    "Tòa CT9, Khu đô thị Green",
-                    "Tòa CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội"));
+                    "Toà CT9, Khu đô thị Green",
+                    "Toà CT9, Khu đô thị Green, Xã An Khánh, Thành phố Hà Nội"));
 
             assertThat(att.buildingStatus()).isEqualTo("PENDING");
             assertThat(att.locationStatus()).isEqualTo("EMPTY");

@@ -10,6 +10,9 @@ public final class AdminNameKeys {
 
     private static final List<String> TYPE_PREFIXES = List.of(
             "thanh pho ", "tinh ", "quan ", "huyen ", "thi xa ", "thi tran ", "phuong ", "xa ", "dac khu ");
+    /** Accented type words: "Quan Hoa" is a proper name, not "Quận" + "Hoa". */
+    private static final List<String> ACCENTED_TYPE_PREFIXES = List.of(
+            "thành phố ", "tỉnh ", "quận ", "huyện ", "thị xã ", "thị trấn ", "phường ", "xã ", "đặc khu ");
 
     private AdminNameKeys() {}
 
@@ -26,6 +29,7 @@ public final class AdminNameKeys {
             if (name == null || name.isBlank()) continue;
             String key = lookupKey(name);
             keys.add(key);
+            if (!startsWithAccentedTypePrefix(name)) continue;
             for (String prefix : TYPE_PREFIXES) {
                 if (key.startsWith(prefix) && key.length() > prefix.length()) {
                     keys.add(lookupKey(key.substring(prefix.length())));
@@ -34,6 +38,14 @@ public final class AdminNameKeys {
         }
         keys.remove("");
         return keys;
+    }
+
+    private static boolean startsWithAccentedTypePrefix(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT).trim();
+        for (String prefix : ACCENTED_TYPE_PREFIXES) {
+            if (lower.startsWith(prefix) && lower.length() > prefix.length()) return true;
+        }
+        return false;
     }
 
     private static String stripLeadingZeros(String digits) {

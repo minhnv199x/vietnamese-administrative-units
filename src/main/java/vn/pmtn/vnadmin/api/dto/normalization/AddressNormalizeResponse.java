@@ -22,7 +22,7 @@ public record AddressNormalizeResponse(
         String normalizedDetailAddress,
         String normalizedFullAddress,
         Map<String, List<ComponentValue>> components,
-        SelectedBuilding selectedBuilding,
+        SelectedLocation selectedLocation,
         PartialNormalized partialNormalized,
         List<WarningItem> warnings,
         String normalizationVersion,
@@ -66,6 +66,31 @@ public record AddressNormalizeResponse(
     }
 
     /**
+     * Destination identity for navigation / appointment snapshot.
+     * {@code address} is always present when the address library succeeds.
+     * Linked building, if any, lives under {@code address.building}.
+     * {@code ward} carries the selected ward bbox and bbox center from {@code gis_wards}.
+     */
+    public record SelectedLocation(
+            @JsonInclude(JsonInclude.Include.ALWAYS) SelectedAddress address,
+            @JsonInclude(JsonInclude.Include.ALWAYS) SelectedWard ward) {
+
+        public static SelectedLocation of(SelectedAddress address) {
+            return of(address, null);
+        }
+
+        public static SelectedLocation of(SelectedAddress address, SelectedWard ward) {
+            return address == null && ward == null ? null : new SelectedLocation(address, ward);
+        }
+    }
+
+    /** Ward GIS snapshot for the request {@code wardCode}. */
+    public record SelectedWard(
+            String bbox,
+            Double latitude,
+            Double longitude) {}
+
+    /**
      * The single building chosen for navigation / appointment snapshot.
      * {@code latitude}/{@code longitude} are set only when {@code locationStatus=VERIFIED}.
      */
@@ -80,6 +105,19 @@ public record AddressNormalizeResponse(
             @JsonInclude(JsonInclude.Include.NON_NULL) Double latitude,
             @JsonInclude(JsonInclude.Include.NON_NULL) Double longitude,
             @JsonInclude(JsonInclude.Include.NON_NULL) Integer parentBuildingId) {}
+
+    /**
+     * Address identity for every normalize request.
+     * {@code building} is the linked building when present; otherwise {@code null}.
+     * {@code latitude}/{@code longitude} are set only when {@code locationStatus=VERIFIED}.
+     */
+    public record SelectedAddress(
+            Integer addressId,
+            String locationStatus,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String locationSource,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double latitude,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double longitude,
+            @JsonInclude(JsonInclude.Include.ALWAYS) SelectedBuilding building) {}
 
     public record PartialNormalized(
             String normalizedDetailAddress,

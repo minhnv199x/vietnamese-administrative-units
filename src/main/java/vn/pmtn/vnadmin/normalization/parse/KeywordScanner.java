@@ -5,6 +5,7 @@ import vn.pmtn.vnadmin.normalization.rules.KeywordRule;
 import vn.pmtn.vnadmin.normalization.rules.VadsRules;
 import vn.pmtn.vnadmin.normalization.text.TextForm;
 import vn.pmtn.vnadmin.normalization.text.Token;
+import vn.pmtn.vnadmin.normalization.text.VadsText;
 
 /** Finds component keywords in a token list, longest first. */
 public class KeywordScanner {
@@ -42,7 +43,23 @@ public class KeywordScanner {
             if (m == TextForm.Match.NONE) return null;
             if (m == TextForm.Match.FOLD_ONLY) foldOnly = true;
         }
+        if (isKiet(rule) && !kietAllowed(tokens, i, len, removed)) return null;
         return new Hit(rule, i, len, foldOnly);
+    }
+
+    /** {@code KIỆT} is an alley only as a numbered marker, never as the tail of a street name. */
+    private static boolean isKiet(KeywordRule rule) {
+        return rule.tokens().size() == 1 && "kiet".equals(rule.tokens().get(0).fold());
+    }
+
+    private static boolean kietAllowed(List<Token> tokens, int i, int len, boolean[] removed) {
+        int value = i + len;
+        if (value >= tokens.size() || tokens.get(value).separator() || isRemoved(removed, value)) return false;
+        if (!VadsText.startsWithDigit(tokens.get(value).bare())) return false;
+        if (i == 0) return true;
+        Token prev = tokens.get(i - 1);
+        if (prev.separator() || isRemoved(removed, i - 1)) return true;
+        return VadsText.containsDigit(prev.bare());
     }
 
     /** Positions strictly inside a multi-word keyword ("xã" in "Đường liên xã"), where admin prefixes must not start. */

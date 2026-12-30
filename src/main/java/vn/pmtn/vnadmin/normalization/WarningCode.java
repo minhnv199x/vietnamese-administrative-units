@@ -25,7 +25,7 @@ public enum WarningCode {
     STREET_UNVERIFIED(WarningLevel.WARNING, false, null,
             "Tên đường suy theo vị trí, chưa đối chiếu danh mục đường."),
     BUILDING_UNVERIFIED(WarningLevel.WARNING, false, null,
-            "Tên tòa nhà suy theo vị trí, chưa đối chiếu danh mục."),
+            "Tên toà nhà suy theo vị trí, chưa đối chiếu danh mục."),
     COMPONENT_VALUE_IMPURE(WarningLevel.ERROR, true, "REQUEST_ADDRESS_CORRECTION",
             "Giá trị thành phần chứa thông tin không thuộc tên định danh; chưa chuẩn hóa."),
     COMPONENT_TYPE_UNRESOLVED(WarningLevel.ERROR, true, "REQUEST_ADDRESS_CORRECTION",

@@ -37,7 +37,7 @@ class VadsTextPreprocessorTest {
 
     @Test
     void tokenSpansPointIntoRawInput() {
-        String raw = "Căn  hộ 2515A,Tòa   Gemek 2";
+        String raw = "Căn  hộ 2515A,Toà   Gemek 2";
         PreprocessedText t = preprocessor.process(raw);
         List<Token> tokens = tokenizer.tokenize(t);
         Token gemek = tokens.stream().filter(x -> x.text().equals("Gemek")).findFirst().orElseThrow();
@@ -57,8 +57,22 @@ class VadsTextPreprocessorTest {
 
     @Test
     void parenthesesAreSeparators() {
-        List<Token> tokens = tokenizer.tokenize(preprocessor.process("Tòa A (cạnh chợ)"));
-        assertEquals(List.of("Tòa", "A", "(", "cạnh", "chợ", ")"), tokens.stream().map(Token::text).toList());
+        List<Token> tokens = tokenizer.tokenize(preprocessor.process("Toà A (cạnh chợ)"));
+        assertEquals(List.of("Toà", "A", "(", "cạnh", "chợ", ")"), tokens.stream().map(Token::text).toList());
         assertTrue(tokens.get(2).separator());
+    }
+
+    @Test
+    void gluedHouseMarkersAndKeywordHyphensSplitWhileCodesStay() {
+        assertEquals(List.of("SỐ", "9", "NGÕ", "17-17/2"),
+                tokenizer.tokenize(preprocessor.process("SỐ9 NGÕ17-17/2")).stream().map(Token::text).toList());
+        assertEquals(List.of("SN", "9"),
+                tokenizer.tokenize(preprocessor.process("SN9")).stream().map(Token::text).toList());
+        assertEquals(List.of("20-1", "12.5A", "N17-2"),
+                tokenizer.tokenize(preprocessor.process("20-1 12.5A N17-2")).stream().map(Token::text).toList());
+        List<Token> hyphen = tokenizer.tokenize(preprocessor.process("GLOBAL-NGÕ"));
+        assertEquals("GLOBAL", hyphen.get(0).text());
+        assertTrue(hyphen.stream().anyMatch(t -> t.separator() && "-".equals(t.text())));
+        assertEquals("NGÕ", hyphen.get(hyphen.size() - 1).text());
     }
 }

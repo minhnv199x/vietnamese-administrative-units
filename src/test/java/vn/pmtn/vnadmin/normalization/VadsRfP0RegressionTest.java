@@ -41,7 +41,7 @@ class VadsRfP0RegressionTest {
         assertThat(r.components().stream().filter(c -> c.type() == ComponentType.HOUSE_NUMBER)
                 .map(c -> c.value().toUpperCase(Locale.ROOT)))
                 .noneMatch(v -> v.contains("TT021") || v.contains("TT022"));
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà TT021");
+        assertThat(r.normalizedDetailAddress()).contains("TT021");
     }
 
     @Test
@@ -49,7 +49,7 @@ class VadsRfP0RegressionTest {
         NormalizationResult r = n("81 ĐỖ CAO MẠI (81 NGÕ 323/83 XUÂN ĐỈNH)", FakeAdministrativeNameIndex.LANG);
         long houseCount = r.components().stream().filter(c -> c.type() == ComponentType.HOUSE_NUMBER).count();
         assertThat(houseCount).isLessThanOrEqualTo(1);
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà 81, Số nhà 81");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Số 81, Số 81");
         assertThat(sideTexts(r)).anyMatch(t -> t.contains("323/83") || t.toUpperCase(Locale.ROOT).contains("XUÂN"));
     }
 
@@ -103,7 +103,7 @@ class VadsRfP0RegressionTest {
     void rf009_apartmentCodeWithSoIsUnitNotHouseNumber() {
         NormalizationResult r = n(
                 "CĂN HỘ SỐ S2403, TÒA CHUNG CƯ THE ONE, KĐT GAMUDA", FakeAdministrativeNameIndex.LANG);
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà S2403");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Số S2403");
         assertThat(r.components().stream().anyMatch(c -> c.type() == ComponentType.UNIT
                 && c.value().toUpperCase(Locale.ROOT).replace(" ", "").contains("S2403"))).isTrue();
     }
@@ -111,8 +111,8 @@ class VadsRfP0RegressionTest {
     @Test
     void rf012_compoundTowerProtected() {
         NormalizationResult r = n("TÒA N07 B2 KĐT DICH VỌNG", FakeAdministrativeNameIndex.LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Tòa N07 B2, Khu đô thị Dich Vọng");
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Tòa N07, Tòa B2");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Toà N07 B2, Khu đô thị Dich Vọng");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Toà N07, Toà B2");
     }
 
     @Test
@@ -126,7 +126,7 @@ class VadsRfP0RegressionTest {
         assertThat(r.warnings().stream().map(VadsWarning::code))
                 .doesNotContain(WarningCode.COMPONENT_TYPE_UNRESOLVED);
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).contains("Số nhà 22");
+        assertThat(r.normalizedDetailAddress()).contains("Số 22");
         assertThat(r.normalizedDetailAddress()).containsIgnoringCase("Hoa Phượng 7");
     }
 

@@ -28,7 +28,7 @@ class Gemek2CaseTest {
                 FakeAdministrativeNameIndex.AN_KHANH);
 
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Tòa Gemek2");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Toà Gemek2");
     }
 
     @Test
@@ -38,16 +38,16 @@ class Gemek2CaseTest {
                 "Căn hộ 2515A, Toà GEMEK2, Xã An Khánh, Thành phố Hà Nội",
                 FakeAdministrativeNameIndex.AN_KHANH);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Tòa Gemek2");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Toà Gemek2");
     }
 
     @Test
     void towerCodesStayUppercase() {
         NormalizationResult r = normalizer.normalize(
-                "Căn hộ 2515A, Tòa CT12",
-                "Căn hộ 2515A, Tòa CT12, Xã An Khánh, Thành phố Hà Nội",
+                "Căn hộ 2515A, Toà CT12",
+                "Căn hộ 2515A, Toà CT12, Xã An Khánh, Thành phố Hà Nội",
                 FakeAdministrativeNameIndex.AN_KHANH);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Tòa CT12");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Toà CT12");
     }
 }

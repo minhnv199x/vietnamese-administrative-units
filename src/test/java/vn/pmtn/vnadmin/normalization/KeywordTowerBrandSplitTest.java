@@ -39,9 +39,9 @@ class KeywordTowerBrandSplitTest {
 
     @Test
     void toaParkTowerThenBrandWithoutCommaSplits() {
-        NormalizationResult r = normalize("Tòa Park 10 Times City");
+        NormalizationResult r = normalize("Toà Park 10 Times City");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Tòa Park 10, Times City");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Toà Park 10, Times City");
         assertThat(buildingValue(r)).isEqualTo("Park 10");
         assertThat(urbanValue(r)).isEqualTo("Times City");
         assertThat(r.warnings()).noneMatch(w -> w.code() == WarningCode.COMPONENT_VALUE_IMPURE);
@@ -49,9 +49,9 @@ class KeywordTowerBrandSplitTest {
 
     @Test
     void unitKeywordToaParkBrandWithoutCommaSplits() {
-        NormalizationResult r = normalize("Căn hộ 1804 Tòa Park 10 Times City");
+        NormalizationResult r = normalize("Căn hộ 1804 Toà Park 10 Times City");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1804, Tòa Park 10, Times City");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1804, Toà Park 10, Times City");
         assertThat(buildingValue(r)).isEqualTo("Park 10");
         assertThat(urbanValue(r)).isEqualTo("Times City");
     }
@@ -69,7 +69,7 @@ class KeywordTowerBrandSplitTest {
 
     @Test
     void gluedParkCodeThenBrandSplits() {
-        NormalizationResult r = normalize("Tòa Park5 Times City");
+        NormalizationResult r = normalize("Toà Park5 Times City");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(urbanValue(r)).isEqualTo("Times City");
         assertThat(buildingValue(r)).isIn("Park 5", "Park5");
@@ -85,21 +85,21 @@ class KeywordTowerBrandSplitTest {
 
     @Test
     void canonicalCommaFormStaysNormalized() {
-        NormalizationResult r = normalize("Căn hộ 1804, Tòa Park 10, Times City");
+        NormalizationResult r = normalize("Căn hộ 1804, Toà Park 10, Times City");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1804, Tòa Park 10, Times City");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1804, Toà Park 10, Times City");
     }
 
     @Test
     void unlabeledParkBrandStillSplits() {
         NormalizationResult r = normalize("P1804 PARK 10 TIMES CITY");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1804, Tòa Park 10, Times City");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1804, Toà Park 10, Times City");
     }
 
     @Test
     void splitOutputIsIdempotent() {
-        NormalizationResult first = normalize("Căn hộ 1804 Tòa Park 10 Times City");
+        NormalizationResult first = normalize("Căn hộ 1804 Toà Park 10 Times City");
         NormalizationResult second = normalize(first.normalizedDetailAddress());
         assertThat(second.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(second.normalizedDetailAddress()).isEqualTo(first.normalizedDetailAddress());
@@ -114,7 +114,7 @@ class KeywordTowerBrandSplitTest {
 
     @Test
     void brandAloneAfterToaIsNotSplit() {
-        NormalizationResult r = normalize("Tòa Times City");
+        NormalizationResult r = normalize("Toà Times City");
         assertThat(buildingValue(r)).isEqualTo("Times City");
         assertThat(urbanValue(r)).isNull();
     }

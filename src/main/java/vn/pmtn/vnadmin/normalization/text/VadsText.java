@@ -42,6 +42,30 @@ public final class VadsText {
         return new String(chars);
     }
 
+    /**
+     * Canonical BUILDING/TOWER labels, including the older tone placement still accepted on input.
+     * {@code equalsIgnoreCase} does not treat {@code Toà} and {@code Tòa} as equal.
+     */
+    public static boolean isToaBuildingLabel(String label) {
+        return "Toà".equalsIgnoreCase(label) || "Tòa".equalsIgnoreCase(label)
+                || "Toà nhà".equalsIgnoreCase(label) || "Tòa nhà".equalsIgnoreCase(label);
+    }
+
+    /**
+     * When typed text has the same letters and marks as the dictionary form but a different
+     * tone placement ({@code hóa}/{@code hoá}, {@code ủy}/{@code uỷ}), emit the dictionary spelling.
+     */
+    public static String canonicalizeTonePlacement(String typed, String canonical) {
+        if (typed == null || canonical == null || canonical.isBlank()) return typed;
+        if (typed.equalsIgnoreCase(canonical)) return typed;
+        TextForm typedForm = form(typed);
+        TextForm canonicalForm = form(canonical);
+        if (typedForm.fold().equals(canonicalForm.fold()) && typedForm.marks().equals(canonicalForm.marks())) {
+            return canonical;
+        }
+        return typed;
+    }
+
     public static boolean containsDigit(String text) {
         if (text == null) return false;
         for (int i = 0; i < text.length(); i++) {

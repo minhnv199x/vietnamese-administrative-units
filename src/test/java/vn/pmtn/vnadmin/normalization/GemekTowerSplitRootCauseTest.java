@@ -7,7 +7,7 @@ import vn.pmtn.vnadmin.normalization.rules.VadsRuleLoader;
 
 /**
  * Root cause: keyword {@code tower}/{@code tháp} defaults to prefixAllowed=true, so it
- * interrupts a brand name ("Gemek tower 2") or a Tòa NAME value ("TOÀ GEMEK TOWER 2").
+ * interrupts a brand name ("Gemek tower 2") or a Toà NAME value ("TOÀ GEMEK TOWER 2").
  * Legitimate case TC013 "block a tower b" must keep working (tower after a finished component).
  */
 class GemekTowerSplitRootCauseTest {
@@ -24,7 +24,7 @@ class GemekTowerSplitRootCauseTest {
 
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(r.normalizedDetailAddress())
-                .isEqualTo("Căn hộ 2515A, Tòa Gemek Tower 2");
+                .isEqualTo("Căn hộ 2515A, Toà Gemek Tower 2");
     }
 
     @Test
@@ -36,7 +36,7 @@ class GemekTowerSplitRootCauseTest {
 
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(r.normalizedDetailAddress())
-                .isEqualTo("Tòa Gemek Tower 2");
+                .isEqualTo("Toà Gemek Tower 2");
     }
 
     @Test
@@ -58,6 +58,6 @@ class GemekTowerSplitRootCauseTest {
                 "block a tower b, Phường Láng, Thành phố Hà Nội",
                 FakeAdministrativeNameIndex.LANG);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Khối A, Tòa tháp B");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Khối A, Toà tháp B");
     }
 }

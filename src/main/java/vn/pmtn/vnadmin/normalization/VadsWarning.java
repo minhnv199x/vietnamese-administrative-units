@@ -50,4 +50,9 @@ public record VadsWarning(
                 true,
                 WarningCode.NON_ADDRESS_CONTENT.suggestedAction());
     }
+
+    public VadsWarning withoutBlocking() {
+        if (!blocksNormalized) return this;
+        return new VadsWarning(code, level, field, text, message, reason, false, suggestedAction);
+    }
 }

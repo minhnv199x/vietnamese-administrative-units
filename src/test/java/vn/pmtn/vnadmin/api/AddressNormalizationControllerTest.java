@@ -42,7 +42,13 @@ class AddressNormalizationControllerTest {
                                                                 VadsRules rules) {
             return new AddressNormalizationService(resolver,
                     new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()), rules,
-                    new BuildingLibraryService(new InMemoryBuildingLibraryStore()));
+                    new BuildingLibraryService(new InMemoryBuildingLibraryStore()),
+                    new vn.pmtn.vnadmin.address.AddressLibraryService(
+                            new vn.pmtn.vnadmin.address.InMemoryAddressLibraryStore()),
+                    wardCode -> "09877".equals(wardCode)
+                            ? vn.pmtn.vnadmin.gis.WardBbox.fromStoredEnvelope(
+                                    20.955372, 105.663925, 21.011152, 105.742777)
+                            : null);
         }
     }
 
@@ -73,19 +79,29 @@ class AddressNormalizationControllerTest {
                 .andExpect(jsonPath("$.wardCode").value("09877"))
                 .andExpect(jsonPath("$.rawDetailAddress").value("p2515a gemek 2 kđt nam an khánh"))
                 .andExpect(jsonPath("$.normalizedDetailAddress")
-                        .value("Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh"))
+                        .value("Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh"))
                 .andExpect(jsonPath("$.normalizedFullAddress")
-                        .value("Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"))
+                        .value("Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"))
                 .andExpect(jsonPath("$.components.unit[0].value").value("2515A"))
                 .andExpect(jsonPath("$.components.unit[0].sourceText").value("p2515a"))
                 .andExpect(jsonPath("$.components.unit[0].verificationStatus").value("RECOGNIZED"))
                 .andExpect(jsonPath("$.components.building[0].value").exists())
                 .andExpect(jsonPath("$.components.urbanArea[0].value").exists())
-                .andExpect(jsonPath("$.selectedBuilding.buildingId").isNumber())
-                .andExpect(jsonPath("$.selectedBuilding.displayName").value("Tòa Gemek 2"))
-                .andExpect(jsonPath("$.selectedBuilding.buildingType").value("BUILDING"))
-                .andExpect(jsonPath("$.selectedBuilding.locationStatus").value("EMPTY"))
-                .andExpect(jsonPath("$.selectedBuilding.latitude").doesNotExist())
+                .andExpect(jsonPath("$.selectedLocation.type").doesNotExist())
+                .andExpect(jsonPath("$.selectedLocation.building").doesNotExist())
+                .andExpect(jsonPath("$.selectedLocation.address.addressId").isNumber())
+                .andExpect(jsonPath("$.selectedLocation.address.buildingId").doesNotExist())
+                .andExpect(jsonPath("$.selectedLocation.address.building.buildingId").isNumber())
+                .andExpect(jsonPath("$.selectedLocation.address.building.displayName").value("Toà Gemek 2"))
+                .andExpect(jsonPath("$.selectedLocation.address.building.buildingType").value("BUILDING"))
+                .andExpect(jsonPath("$.selectedLocation.address.building.locationStatus").value("EMPTY"))
+                .andExpect(jsonPath("$.selectedLocation.address.building.latitude").doesNotExist())
+                .andExpect(jsonPath("$.selectedLocation.ward.bbox")
+                        .value("105.663925,20.955372,105.742777,21.011152"))
+                .andExpect(jsonPath("$.selectedLocation.ward.latitude").value(20.983262))
+                .andExpect(jsonPath("$.selectedLocation.ward.longitude").value(105.703351))
+                .andExpect(jsonPath("$.selectedBuilding").doesNotExist())
+                .andExpect(jsonPath("$.selectedAddress").doesNotExist())
                 .andExpect(jsonPath("$.components.ward[0].source").value("WARD_CODE_MASTER"))
                 .andExpect(jsonPath("$.components.ward[0].sourceText").doesNotExist())
                 .andExpect(jsonPath("$.components.province[0].normalizedValue").value("Thành phố Hà Nội"))

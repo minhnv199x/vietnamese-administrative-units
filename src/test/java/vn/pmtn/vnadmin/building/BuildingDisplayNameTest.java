@@ -10,7 +10,7 @@ class BuildingDisplayNameTest {
     @Test
     void prefixesNameByBuildingType() {
         assertThat(BuildingDisplayName.of("COMPLEX", "Hbi")).isEqualTo("Chung cư Hbi");
-        assertThat(BuildingDisplayName.of("BUILDING", "H1")).isEqualTo("Tòa H1");
+        assertThat(BuildingDisplayName.of("BUILDING", "H1")).isEqualTo("Toà H1");
         assertThat(BuildingDisplayName.of("PROJECT", "Vinhome Smart City")).isEqualTo("KĐT Vinhome Smart City");
         assertThat(BuildingDisplayName.of("BLOCK", "A")).isEqualTo("Khối A");
         assertThat(BuildingDisplayName.of("UNIT_BLOCK", "3")).isEqualTo("Đơn nguyên 3");
@@ -39,6 +39,6 @@ class BuildingDisplayNameTest {
         tower.setLocationStatus("EMPTY");
 
         assertThat(BuildingAttachment.from(complex).displayName()).isEqualTo("Chung cư Hbi");
-        assertThat(BuildingAttachment.from(tower).displayName()).isEqualTo("Tòa CT2A");
+        assertThat(BuildingAttachment.from(tower).displayName()).isEqualTo("Toà CT2A");
     }
 }

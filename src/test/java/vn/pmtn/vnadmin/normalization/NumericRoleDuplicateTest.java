@@ -126,8 +126,8 @@ class NumericRoleDuplicateTest {
     void unitFloorHouseNumberNeverCrossDuplicate() {
         RecognizedComponent unit = new RecognizedComponent(ComponentType.UNIT, "Căn hộ", "1804",
                 "Căn hộ 1804", "CĂN 1804", "1804", 0, 8, ComponentSource.KEYWORD, 0, null);
-        RecognizedComponent house = new RecognizedComponent(ComponentType.HOUSE_NUMBER, "Số nhà", "232",
-                "Số nhà 232", "SỐ 232", "232", 40, 46, ComponentSource.KEYWORD, 1, null);
+        RecognizedComponent house = new RecognizedComponent(ComponentType.HOUSE_NUMBER, "Số", "232",
+                "Số 232", "SỐ 232", "232", 40, 46, ComponentSource.KEYWORD, 1, null);
 
         DuplicateComponentResolver.Result result = DuplicateComponentResolver.resolve(List.of(unit, house));
 

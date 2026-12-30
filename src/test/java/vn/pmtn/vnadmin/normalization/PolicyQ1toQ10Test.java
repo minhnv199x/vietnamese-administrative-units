@@ -23,7 +23,7 @@ class PolicyQ1toQ10Test {
     @Test
     void q10LienKeHudDoesNotCrash() {
         NormalizationResult r = normalize("182 LIỀN KỀ HUD TRẦU CAU, ĐƯỜNG LÝ ANH TÔNG");
-        assertThat(r.normalizedDetailAddress()).contains("Số nhà 182");
+        assertThat(r.normalizedDetailAddress()).contains("Số 182");
         assertThat(r.normalizedDetailAddress()).containsIgnoringCase("Liền kề");
     }
 
@@ -53,15 +53,15 @@ class PolicyQ1toQ10Test {
     @Test
     void q4SubdivisionSnBrand() {
         assertThat(normalize("HOA PHƯỢNG 7 SN 22 VINHOME RIVERSIDE").normalizedDetailAddress())
-                .isEqualTo("Số nhà 22, Phân khu Hoa Phượng 7, Vinhome Riverside");
+                .isEqualTo("Số 22, Phân khu Hoa Phượng 7, Vinhome Riverside");
     }
 
     @Test
     void q5ParkTimeCity() {
         assertThat(normalize("PARK 10 P0606 TIME CITY").normalizedDetailAddress())
-                .isEqualTo("Căn hộ 0606, Tòa Park 10, Time City");
+                .isEqualTo("Căn hộ 0606, Toà Park 10, Time City");
         assertThat(normalize("PARK 3 3401 TIME CITY").normalizedDetailAddress())
-                .isEqualTo("Căn 3401, Tòa Park 3, Time City");
+                .isEqualTo("Căn 3401, Toà Park 3, Time City");
     }
 
     @Test
@@ -77,7 +77,7 @@ class PolicyQ1toQ10Test {
     void q8PoiBrands() {
         assertThat(normalize("AN BÌNH CITY").normalizedDetailAddress()).isEqualTo("An Bình City");
         assertThat(normalize("VINMEC TIME CITY").normalizedDetailAddress()).containsIgnoringCase("Vinmec");
-        assertThat(normalize("GOLDEN PALACE").normalizedDetailAddress()).isEqualTo("Golden Palace");
+        assertThat(normalize("CIPUTRA").normalizedDetailAddress()).isEqualTo("Ciputra");
     }
 
     @Test

@@ -82,14 +82,14 @@ class UrbanBrandCatalogTest {
         assertThat(valueOf(unit, ComponentType.URBAN_AREA)).isEqualTo("Vinhomes Times City");
         assertThat(valueOf(unit, ComponentType.STREET)).isNull();
 
-        NormalizationResult tower = normalize("Tòa Park 10 VINHOMES TIMES CITY");
+        NormalizationResult tower = normalize("Toà Park 10 VINHOMES TIMES CITY");
         assertThat(tower.status()).isEqualTo(NormalizationStatus.NORMALIZED);
-        assertThat(tower.normalizedDetailAddress()).isEqualTo("Tòa Park 10, Vinhomes Times City");
+        assertThat(tower.normalizedDetailAddress()).isEqualTo("Toà Park 10, Vinhomes Times City");
     }
 
     @Test
     void vinhomesCentralParkAndWonderCityAreUrbanAreas() {
-        NormalizationResult central = normalize("Tòa S3 VINHOMES CENTRAL PARK");
+        NormalizationResult central = normalize("Toà S3 VINHOMES CENTRAL PARK");
         assertThat(central.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(valueOf(central, ComponentType.BUILDING)).isEqualTo("S3");
         assertThat(valueOf(central, ComponentType.URBAN_AREA)).isEqualTo("Vinhomes Central Park");

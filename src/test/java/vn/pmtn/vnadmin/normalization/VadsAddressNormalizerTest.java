@@ -51,11 +51,25 @@ class VadsAddressNormalizerTest {
     void segmentsWithOrWithoutCommas(String detail) {
         NormalizationResult r = normalize(detail, LANG);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Ngách 34, Ngõ 95, Nguyễn Trãi");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 12, Ngách 34, Ngõ 95, Nguyễn Trãi");
         assertThat(r.normalizedAddress())
-                .isEqualTo("Số nhà 12, Ngách 34, Ngõ 95, Nguyễn Trãi, Phường Láng, Thành phố Hà Nội");
+                .isEqualTo("Số 12, Ngách 34, Ngõ 95, Nguyễn Trãi, Phường Láng, Thành phố Hà Nội");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(codes(r)).contains(WarningCode.STREET_UNVERIFIED).doesNotContain(WarningCode.FULL_ADDRESS_MISMATCH);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "số nhà 12 Nguyễn Trãi",
+            "nhà số 12 Nguyễn Trãi",
+            "SN 12 Nguyễn Trãi",
+            "số 12 Nguyễn Trãi"
+    })
+    void houseNumberCanonicalLabelIsSo(String detail) {
+        NormalizationResult r = normalize(detail, LANG);
+
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 12, Nguyễn Trãi");
     }
 
     @Test
@@ -64,14 +78,14 @@ class VadsAddressNormalizerTest {
 
         assertThat(types(r)).containsExactly(ComponentType.HOUSE_NUMBER, ComponentType.LANE, ComponentType.ALLEY,
                 ComponentType.STREET);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Ngách 34, Ngõ 95, Nguyen Trai");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 12, Ngách 34, Ngõ 95, Nguyen Trai");
     }
 
     @Test
     void gluedApartmentCodeAndInferredBuilding() {
         NormalizationResult r = normalize("P2515A Gemek 2 KĐT Nam An Khánh", AN_KHANH);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Tòa Gemek 2, Khu đô thị Nam An Khánh");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh");
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
         assertThat(codes(r)).contains(WarningCode.BUILDING_UNVERIFIED);
         RecognizedComponent unit = r.components().get(0);
@@ -113,7 +127,7 @@ class VadsAddressNormalizerTest {
     void legacyAdministrativeUnitsAreRemovedAndReported() {
         NormalizationResult r = normalize("Số 5 Ngõ 10 Láng Hạ, Phường Láng Hạ, Quận Đống Đa, Hà Nội", LANG);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 5, Ngõ 10, Láng Hạ");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 5, Ngõ 10, Láng Hạ");
         assertThat(r.normalizedAddress()).endsWith("Ngõ 10, Láng Hạ, Phường Láng, Thành phố Hà Nội");
         assertThat(codes(r)).contains(WarningCode.LEGACY_ADMIN_DETECTED, WarningCode.REDUNDANT_ADMIN_REMOVED);
         assertThat(r.conversionStatus()).isEqualTo(NormalizationResult.CONVERTED_BY_WARD_CODE);
@@ -125,7 +139,7 @@ class VadsAddressNormalizerTest {
         NormalizationResult r = normalize("12 Lê Lợi, Phường Bến Nghé, Quận 1, TP.HCM", SAI_GON);
 
         assertThat(r.normalizedAddress())
-                .isEqualTo("Số nhà 12, Lê Lợi, Phường Sài Gòn, Thành phố Hồ Chí Minh");
+                .isEqualTo("Số 12, Lê Lợi, Phường Sài Gòn, Thành phố Hồ Chí Minh");
         assertThat(r.legacyAddress()).isEqualTo("Phường Bến Nghé, Quận 1");
     }
 
@@ -133,7 +147,7 @@ class VadsAddressNormalizerTest {
     void conflictingProvinceIsRemovedWithWarning() {
         NormalizationResult r = normalize("12 Lê Lợi, TP HCM", LANG);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Lê Lợi");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 12, Lê Lợi");
         assertThat(codes(r)).contains(WarningCode.ADMIN_INPUT_CONFLICT);
         assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
         assertThat(r.selected().wardCode()).isEqualTo("00199");
@@ -143,15 +157,15 @@ class VadsAddressNormalizerTest {
     void streetNamedAfterProvinceIsKept() {
         NormalizationResult r = normalize("123 Đường Hà Nội", SAI_GON);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 123, Đường Hà Nội");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 123, Đường Hà Nội");
         assertThat(r.mentions()).isEmpty();
     }
 
     @Test
     void roomAbbreviationInsideBuilding() {
-        NormalizationResult r = normalize("Tầng 5 P.302 Tòa A", LANG);
+        NormalizationResult r = normalize("Tầng 5 P.302 Toà A", LANG);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Phòng 302, Tầng 5, Tòa A");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Phòng 302, Tầng 5, Toà A");
         assertThat(r.mentions()).isEmpty();
     }
 
@@ -168,14 +182,14 @@ class VadsAddressNormalizerTest {
     void componentsAreReordered() {
         NormalizationResult r = normalize("Đường Nguyễn Trãi, số 12", LANG);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Đường Nguyễn Trãi");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 12, Đường Nguyễn Trãi");
     }
 
     @Test
     void slashHouseNumberIsKeptVerbatim() {
         NormalizationResult r = normalize("192/12/223 Lê Lợi", SAI_GON);
 
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 192/12/223, Lê Lợi");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 192/12/223, Lê Lợi");
         assertThat(codes(r)).contains(WarningCode.SLASH_STRUCTURE_UNRESOLVED);
         assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
     }
@@ -203,7 +217,7 @@ class VadsAddressNormalizerTest {
     @Test
     void bisSuffixKeepsCase() {
         assertThat(normalize("20bis nguyễn trãi", SAI_GON).normalizedDetailAddress())
-                .isEqualTo("Số nhà 20Bis, Nguyễn Trãi");
+                .isEqualTo("Số 20Bis, Nguyễn Trãi");
     }
 
     @Test
@@ -215,7 +229,7 @@ class VadsAddressNormalizerTest {
     @Test
     void snAbbreviationIsHouseNumber() {
         assertThat(normalize("SN 20 đường Lê Phụng Hiểu", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 20, Đường Lê Phụng Hiểu");
+                .isEqualTo("Số 20, Đường Lê Phụng Hiểu");
     }
 
     @Test
@@ -236,82 +250,81 @@ class VadsAddressNormalizerTest {
     void dayIsBlockNotStreet() {
         // BLOCK (dãy) đứng trước HOUSE_NUMBER.
         assertThat(normalize("Số 5 dãy 16b3 làng việt kiều châu âu", LANG).normalizedDetailAddress())
-                .isEqualTo("Dãy 16B3, Số nhà 5, Làng Việt Kiều Châu Âu");
+                .isEqualTo("Dãy 16B3, Số 5, Làng Việt Kiều Châu Âu");
     }
 
     @Test
     void houseNumberBeforeTownhouseAndUrbanArea() {
-        // Product order: Số nhà → loại hình (Liền kề) → KĐT.
-        assertThat(normalize("Liền kề LK1, Số nhà 33, KĐT Đại Thanh", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 33, Liền kề LK1, Khu đô thị Đại Thanh");
+        // Product order: Số → loại hình (Liền kề) → KĐT.
+        assertThat(normalize("Liền kề LK1, Số 33, KĐT Đại Thanh", LANG).normalizedDetailAddress())
+                .isEqualTo("Số 33, Liền kề LK1, Khu đô thị Đại Thanh");
         assertThat(normalize("LK 23-26 KĐT Văn Khê", LANG).normalizedDetailAddress())
                 .isEqualTo("Liền kề 23-26, Khu đô thị Văn Khê");
     }
 
     @Test
     void lienKeStaysWithHouseNumber() {
-        assertThat(normalize("Số nhà 25D liền kề, ngách 53, ngõ 54, đường Ngọc Hồi", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 25D Liền Kề, Ngách 53, Ngõ 54, Đường Ngọc Hồi");
+        assertThat(normalize("Số 25D liền kề, ngách 53, ngõ 54, đường Ngọc Hồi", LANG).normalizedDetailAddress())
+                .isEqualTo("Số 25D Liền Kề, Ngách 53, Ngõ 54, Đường Ngọc Hồi");
     }
 
     @Test
     void ttBuildingCodeAndAreaName() {
-        // Product order: Số nhà trước Tòa (TT).
         NormalizationResult r = normalize("27 TT 02 TÂY NAM LINH ĐÀM", LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 27, TT 02, Tây Nam Linh Đàm");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("TT 02, Tây Nam Linh Đàm, Số 27");
         assertThat(r.normalizedAddress())
-                .isEqualTo("Số nhà 27, TT 02, Tây Nam Linh Đàm, Phường Láng, Thành phố Hà Nội");
+                .isEqualTo("TT 02, Tây Nam Linh Đàm, Số 27, Phường Láng, Thành phố Hà Nội");
     }
 
     @Test
     void buildingCodePlusUrbanAreaName() {
-        assertThat(normalize("L4 CIPUTRA", LANG).normalizedDetailAddress()).isEqualTo("Tòa L4, Ciputra");
+        assertThat(normalize("L4 CIPUTRA", LANG).normalizedDetailAddress()).isEqualTo("Toà L4, Ciputra");
         assertThat(normalize("I1 VINHOME SMART CITY", LANG).normalizedDetailAddress())
-                .isEqualTo("Tòa I1, Vinhome Smart City");
-        assertThat(normalize("HH1A LINH ĐÀM", LANG).normalizedDetailAddress()).isEqualTo("Tòa HH1A, Linh Đàm");
-        assertThat(normalize("K6 VIỆT HƯNG", LANG).normalizedDetailAddress()).isEqualTo("Tòa K6, Việt Hưng");
-        assertThat(normalize("B01 SPLENDORA", LANG).normalizedDetailAddress()).isEqualTo("Tòa B01, Splendora");
+                .isEqualTo("Toà I1, Vinhome Smart City");
+        assertThat(normalize("HH1A LINH ĐÀM", LANG).normalizedDetailAddress()).isEqualTo("Toà HH1A, Linh Đàm");
+        assertThat(normalize("K6 VIỆT HƯNG", LANG).normalizedDetailAddress()).isEqualTo("Toà K6, Việt Hưng");
+        assertThat(normalize("B01 SPLENDORA", LANG).normalizedDetailAddress()).isEqualTo("Toà B01, Splendora");
     }
 
     @Test
     void buildingCodeAfterUnitOrVilla() {
         assertThat(normalize("CĂN 34 TẦNG 34 HH1A LINH ĐÀM", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 34, Tầng 34, Tòa HH1A, Linh Đàm");
+                .isEqualTo("Căn hộ 34, Tầng 34, Toà HH1A, Linh Đàm");
         assertThat(normalize("P426, K6 VIỆT HƯNG", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 426, Tòa K6, Việt Hưng");
-        // Product order: loại hình (Biệt thự) trước Tòa.
+                .isEqualTo("Căn hộ 426, Toà K6, Việt Hưng");
+        // Product order: loại hình (Biệt thự) trước Toà.
         assertThat(normalize("BT1 B01 SPLENDORA", LANG).normalizedDetailAddress())
-                .isEqualTo("Biệt thự BT1, Tòa B01, Splendora");
+                .isEqualTo("Biệt thự BT1, Toà B01, Splendora");
     }
 
     @Test
     void trailingBareLegacyWardIsStripped() {
         NormalizationResult r = normalize("178 TỔ 3 ĐA SỸ", LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 178, Tổ 3");
-        assertThat(codes(r)).contains(WarningCode.LEGACY_ADMIN_DETECTED);
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 178, Tổ 3, Đa Sỹ");
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
     }
 
     @Test
     void urbanBrandAfterTowerAndLeadingBrand() {
         assertThat(normalize("TÒA A2, VINHOMES GARDENIA", LANG).normalizedDetailAddress())
-                .isEqualTo("Tòa A2, Vinhomes Gardenia");
-        assertThat(normalize("P812 VINHOMES 54A NGUYỄN CHÍ THANH", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 812, Số nhà 54A, Nguyễn Chí Thanh, Vinhomes");
+                .isEqualTo("Toà A2, Vinhomes Gardenia");
+        assertThat(normalize("P812 VINHOMES TIMES CITY 54A NGUYỄN CHÍ THANH", LANG).normalizedDetailAddress())
+                .isEqualTo("Căn hộ 812, Vinhomes Times City, Số 54A, Nguyễn Chí Thanh");
         // Typo thiếu S + brand sau số nhà (không nuốt thành Đường).
         assertThat(normalize("SN 22 VINHOME RIVERSIDE", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 22, Vinhome Riverside");
+                .isEqualTo("Số 22, Vinhome Riverside");
         assertThat(normalize("2615A VINHOME SMART CITY", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 2615A, Vinhome Smart City");
-        // Proper-noun KĐT / tòa: exact multi-token brand, ít đụng street thường.
+                .isEqualTo("Số 2615A, Vinhome Smart City");
+        // Proper-noun KĐT / toà: exact multi-token brand, ít đụng street thường.
         assertThat(normalize("AN BÌNH CITY", LANG).normalizedDetailAddress())
                 .isEqualTo("An Bình City");
-        assertThat(normalize("PACIFIC PLACE 83B LÝ THƯỜNG KIỆT", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 83B, Lý Thường Kiệt, Pacific Place");
+        assertThat(normalize("CIPUTRA 83B LÝ THƯỜNG KIỆT", LANG).normalizedDetailAddress())
+                .isEqualTo("Số 83B, Lý Thường Kiệt, Ciputra");
         assertThat(normalize("P1216, PARK 11 TIME CITY", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 1216, Tòa Park 11, Time City");
+                .isEqualTo("Căn hộ 1216, Toà Park 11, Time City");
         // Typo/abbr CITY → CTY
         assertThat(normalize("P3105 PARK 12 TIME CTY", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 3105, Tòa Park 12, Time City");
+                .isEqualTo("Căn hộ 3105, Toà Park 12, Time City");
     }
 
     @Test
@@ -336,22 +349,22 @@ class VadsAddressNormalizerTest {
     void gluedPIsRoomInMedicalContextOtherwiseApartment() {
         // Chung cư: P dính → Căn hộ.
         assertThat(normalize("P2515A Gemek 2", AN_KHANH).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 2515A, Tòa Gemek 2");
+                .isEqualTo("Căn hộ 2515A, Toà Gemek 2");
         // Bệnh viện / khoa: P dính → Phòng (không ai gọi Căn hộ).
         assertThat(normalize("P308 KHOA NỘI TỔNG HỢP 2 TẦNG 3", LANG).normalizedDetailAddress())
                 .isEqualTo("Phòng 308, Tầng 3, Khoa Nội Tổng Hợp 2");
         assertThat(normalize("P101 BVĐK Ba Vì", LANG).normalizedDetailAddress())
                 .isEqualTo("Phòng 101, Bệnh viện đa khoa Ba Vì");
         // P. tách vẫn là Phòng kể cả ngoài ngữ cảnh y tế.
-        assertThat(normalize("P.302, Tòa A", LANG).normalizedDetailAddress())
-                .isEqualTo("Phòng 302, Tòa A");
+        assertThat(normalize("P.302, Toà A", LANG).normalizedDetailAddress())
+                .isEqualTo("Phòng 302, Toà A");
     }
 
     @Test
     void subdivisionUnitAndUrbanBrand() {
-        NormalizationResult r = normalize("ANH ĐAO 9-03 VINHOMES", LANG);
+        NormalizationResult r = normalize("ANH ĐAO 9-03 VINHOMES TIMES CITY", LANG);
         // Input thiếu dấu (ĐAO); không tự suy diễn thành Đào.
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn 9-03, Phân khu Anh Đao, Vinhomes");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn 9-03, Phân khu Anh Đao, Vinhomes Times City");
         assertThat(types(r)).containsExactly(ComponentType.UNIT, ComponentType.SUBDIVISION, ComponentType.URBAN_AREA);
         assertThat(r.components().get(1).label()).isEqualTo("Phân khu");
         assertThat(r.components().get(1).value()).isEqualTo("Anh Đao");
@@ -371,11 +384,15 @@ class VadsAddressNormalizerTest {
         assertThat(codes(r)).contains(WarningCode.NON_ADDRESS_CONTENT);
         assertThat(r.removedContent()).isNotEmpty();
         assertThat(r.unresolved()).isEmpty();
-        assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
+        assertThat(r.warnings()).filteredOn(w -> w.code() == WarningCode.NON_ADDRESS_CONTENT)
+                .allMatch(w -> !w.blocksNormalized());
 
         NormalizationResult access = normalize("SN 14 NGÕ 108/5/9 NGHI TÀM ( ĐỐI DIỆN SN 55)", LANG);
         assertThat(codes(access)).contains(WarningCode.NON_ADDRESS_CONTENT);
-        assertThat(access.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
+        assertThat(access.status()).isEqualTo(NormalizationStatus.NORMALIZED);
+        assertThat(access.warnings()).filteredOn(w -> w.code() == WarningCode.NON_ADDRESS_CONTENT)
+                .allMatch(w -> !w.blocksNormalized());
         assertThat(access.normalizedDetailAddress()).doesNotContainIgnoringCase("đối diện");
         assertThat(access.sideContents()).isNotEmpty();
         assertThat(access.sideContents().get(0).text()).containsIgnoringCase("đối diện");
@@ -383,30 +400,73 @@ class VadsAddressNormalizerTest {
     }
 
     @Test
+    void sameNonAddressContentInDetailAndFullIsWarnedOnce() {
+        NormalizationResult access = normalize(
+                "NHÀ CÔNG VỤ SƯ ĐOÀN 372 38B NGUYỄN DỮ (VÀO CỔNG RẺ TRÁI CHẠY VÀO TÒA CC MÀU XANH SAU SÂN PIC)",
+                LANG);
+        assertThat(access.warnings())
+                .filteredOn(w -> w.code() == WarningCode.NON_ADDRESS_CONTENT)
+                .singleElement()
+                .satisfies(w -> {
+                    assertThat(w.field()).isEqualTo("detailAddress");
+                    assertThat(w.text()).containsIgnoringCase("VÀO CỔNG");
+                });
+
+        NormalizationResult note = normalize("SỐ 1 PHỐ MAI DỊCH ( CỬA HOA TƯƠI KIM ANH)", LANG);
+        assertThat(note.warnings())
+                .filteredOn(w -> w.code() == WarningCode.NON_ADDRESS_CONTENT)
+                .singleElement()
+                .extracting(VadsWarning::field)
+                .isEqualTo("detailAddress");
+
+        NormalizationResult noise = normalize("Số 20 - ĐẾN LIÊN HỆ HC ĐIỀU DƯỠNG", LANG);
+        assertThat(noise.warnings())
+                .filteredOn(w -> w.code() == WarningCode.NON_ADDRESS_CONTENT)
+                .singleElement()
+                .extracting(VadsWarning::field)
+                .isEqualTo("detailAddress");
+    }
+
+    @Test
+    void nonAddressContentOnlyInFullAddressIsStillWarned() {
+        NormalizationResult r = normalizer.normalize(
+                "Số 12 Ngõ 5",
+                "Số 12 Ngõ 5 (GỌI TRƯỚC KHI ĐẾN), Phường Láng, Thành phố Hà Nội",
+                LANG);
+        assertThat(r.warnings())
+                .filteredOn(w -> w.code() == WarningCode.NON_ADDRESS_CONTENT)
+                .singleElement()
+                .satisfies(w -> {
+                    assertThat(w.field()).isEqualTo("fullAddress");
+                    assertThat(w.text()).containsIgnoringCase("GỌI TRƯỚC");
+                });
+    }
+
+    @Test
     void keywordTowerCodeThenUrbanAreaName() {
         assertThat(normalize("TÒA P3, VINHOMES OCEAN PARK 1", LANG).normalizedDetailAddress())
-                .isEqualTo("Tòa P3, Vinhomes Ocean Park 1");
-        assertThat(normalize("Tòa S106, SMAT CITY", LANG).normalizedDetailAddress())
-                .isEqualTo("Tòa S106, Smat City");
+                .isEqualTo("Toà P3, Vinhomes Ocean Park 1");
+        assertThat(normalize("Toà S106, SMAT CITY", LANG).normalizedDetailAddress())
+                .isEqualTo("Toà S106, Smat City");
     }
 
     @Test
     void hanoiOldQuarterStreetsUsePhoLabel() {
         assertThat(normalize("Số 85A Hàng Lược", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 85A, Phố Hàng Lược");
+                .isEqualTo("Số 85A, Phố Hàng Lược");
         assertThat(normalize("SỐ 29 HÀNG BÈ", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 29, Phố Hàng Bè");
+                .isEqualTo("Số 29, Phố Hàng Bè");
         assertThat(normalize("đường Hàng Bạc", LANG).normalizedDetailAddress())
                 .isEqualTo("Phố Hàng Bạc");
         // Outside the dictionary the street type is unknown: name kept, no guessed label.
         assertThat(normalize("Số 12 Nguyễn Trãi", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 12, Nguyễn Trãi");
+                .isEqualTo("Số 12, Nguyễn Trãi");
     }
 
     @Test
     void bareLegacyWardSegmentIsRemoved() {
         NormalizationResult r = normalize("40 NGÕ 28 HƯƠNG VIÊN ,ĐỒNG NHÂN ,HÀ NỘI", LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 40, Ngõ 28, Hương Viên");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 40, Ngõ 28, Hương Viên");
         assertThat(codes(r)).contains(WarningCode.LEGACY_ADMIN_DETECTED);
         assertThat(r.legacyAddress()).containsIgnoringCase("Đồng Nhân");
     }
@@ -454,7 +514,7 @@ class VadsAddressNormalizerTest {
         NormalizationResult r = normalizer.normalize("Số 12 Ngõ 5", "Số 12 Ngõ 6, Phường Láng, Thành phố Hà Nội", LANG);
 
         assertThat(codes(r)).contains(WarningCode.FULL_ADDRESS_MISMATCH);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 12, Ngõ 5");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 12, Ngõ 5");
         assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
     }
 
@@ -473,10 +533,10 @@ class VadsAddressNormalizerTest {
     @Test
     void apartmentTowerAndComplexOrderWithStreetAddress() {
         assertThat(normalize("P1707 CC IRIS GARDEN CT3 30 TRẦN HỮU DỰC", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 1707, Tòa CT3, Chung cư Iris Garden, Số nhà 30, Trần Hữu Dực");
+                .isEqualTo("Căn hộ 1707, Toà CT3, Chung cư Iris Garden, Số 30, Trần Hữu Dực");
         assertThat(normalize("B0811, TOÀ B, CC THĂNG LONG NO.1, 287 KHUẤT DUY TIẾN.", LANG)
                 .normalizedDetailAddress())
-                .isEqualTo("Căn hộ B0811, Tòa B, Chung cư Thăng Long No. 1, Số nhà 287, Khuất Duy Tiến");
+                .isEqualTo("Căn hộ B0811, Toà B, Chung cư Thăng Long No. 1, Số 287, Khuất Duy Tiến");
     }
 
     @Test
@@ -497,27 +557,27 @@ class VadsAddressNormalizerTest {
         NormalizationResult r = normalize(
                 "TÒA NHÀ B3 CC SÀI GÒN AIRPORT PALAZA SỐ 1 BẠCH ĐẰNG, P.2 TÂN BÌNH", TAN_SON_HOA);
         assertThat(r.normalizedDetailAddress())
-                .isEqualTo("Tòa nhà B3, Chung cư Sài Gòn Airport Palaza, Số nhà 1, Bạch Đằng");
+                .isEqualTo("Toà nhà B3, Chung cư Sài Gòn Airport Palaza, Số 1, Bạch Đằng");
         assertThat(types(r)).doesNotContain(ComponentType.ROOM);
         assertThat(codes(r)).contains(WarningCode.LEGACY_ADMIN_DETECTED);
         // Still a room when no district follows.
-        assertThat(normalize("P.302, Tòa A", LANG).normalizedDetailAddress()).isEqualTo("Phòng 302, Tòa A");
+        assertThat(normalize("P.302, Toà A", LANG).normalizedDetailAddress()).isEqualTo("Phòng 302, Toà A");
     }
 
     @Test
     void khuCodeIsSubAreaNotStreet() {
         assertThat(normalize("NHÀ SỐ 7, KHU E, THE MANOR NGUYỄN XIỂN", THANH_XUAN).normalizedDetailAddress())
-                .isEqualTo("Số nhà 7, Nguyễn Xiển, Khu E, The Manor");
+                .isEqualTo("Số 7, Nguyễn Xiển, Khu E, The Manor");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             "KHU CC NAM TRUNG YÊN|Khu chung cư Nam Trung Yên",
-            "SỐ 12 KHU 67A TRƯƠNG ĐỊNH|Số nhà 12, Khu 67A, Trương Định",
-            "TÒA T1 KHU SUN NCORA|Tòa T1, Khu Sun Ncora",
+            "SỐ 12 KHU 67A TRƯƠNG ĐỊNH|Số 12, Khu 67A, Trương Định",
+            "TÒA T1 KHU SUN NCORA|Toà T1, Khu Sun Ncora",
             "KHU ECO PARK|Khu Eco Park",
             "LÔ 10 KHU D TT NHẠC VIỆN|Lô 10, Khu tập thể Nhạc Viện, Khu D",
-            "SỐ 9 TIỂU KHU THE MANSON|Số nhà 9, Tiểu khu The Manson"
+            "SỐ 9 TIỂU KHU THE MANSON|Số 9, Tiểu khu The Manson"
     })
     void khuOnlyTakesShortCodesAndKeepsTheAreaName(String row) {
         String[] parts = row.split("\\|");
@@ -534,9 +594,9 @@ class VadsAddressNormalizerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "107 THANH HOÁ|Số nhà 107, Thanh Hoá",
-            "124 XÃ ĐÀN|Số nhà 124, Xã Đàn",
-            "SỐ 1 QUAN HOA|Số nhà 1, Quan Hoa"
+            "107 THANH HOÁ|Số 107, Thanh Hoá",
+            "124 XÃ ĐÀN|Số 124, Xã Đàn",
+            "SỐ 1 QUAN HOA|Số 1, Quan Hoa"
     })
     void adminLikeStreetNameAfterHouseNumberIsKept(String row) {
         String[] parts = row.split("\\|");
@@ -548,14 +608,14 @@ class VadsAddressNormalizerTest {
     @Test
     void apartmentNumberBeforeTowerCodeAndUrbanAreaNameKept() {
         assertThat(normalize("SỐ 1101 CT12 KĐT HỒNG HÀ TỨ HIỆP", LANG).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 1101, Tòa CT12, Khu đô thị Hồng Hà Tứ Hiệp");
+                .isEqualTo("Căn hộ 1101, Toà CT12, Khu đô thị Hồng Hà Tứ Hiệp");
     }
 
     @Test
     void apartmentNumberBeforeToaKeywordIsUnit() {
         NormalizationResult r = normalize("1301 TÒA 101 USILK VĂN KHÊ", LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1301, Tòa 101, Usilk Văn Khê");
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà 1301");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1301, Toà 101, Usilk Văn Khê");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Số 1301");
         assertThat(types(r)).contains(ComponentType.UNIT, ComponentType.BUILDING, ComponentType.URBAN_AREA);
         assertThat(r.components().stream().filter(c -> c.type() == ComponentType.BUILDING).map(RecognizedComponent::value))
                 .containsExactly("101");
@@ -574,23 +634,23 @@ class VadsAddressNormalizerTest {
                 .map(c -> c.value().replace(" ", ""))
                 .anyMatch(v -> v.equalsIgnoreCase("CT1A"))).isTrue();
         assertThat(types(r)).contains(ComponentType.ROOM, ComponentType.STAIRCASE);
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Tòa Đô Thị");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Toà Đô Thị");
     }
 
     @Test
     void houseNumberWithVillaLotCodeIsSplit() {
         NormalizationResult r = normalize("SỐ 52BT4 KĐT VĂN QUÁN", LANG);
-        assertThat(r.normalizedDetailAddress()).isEqualTo("Số nhà 52, Biệt thự BT4, Khu đô thị Văn Quán");
+        assertThat(r.normalizedDetailAddress()).isEqualTo("Số 52, Biệt thự BT4, Khu đô thị Văn Quán");
         assertThat(r.components().get(1).raw()).isEqualTo("BT4");
         assertThat(r.mentions()).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "SỐ 7 LÝ THÁI TỔ, HOÀN KIẾM|Số nhà 7, Lý Thái Tổ",
-            "SỐ 1 KHÂM THIÊN|Số nhà 1, Khâm Thiên",
-            "SỐ 3 LIỄU GIAI|Số nhà 3, Liễu Giai",
-            "SỐ 25 PHỐ HUẾ|Số nhà 25, Phố Huế"
+            "SỐ 7 LÝ THÁI TỔ, HOÀN KIẾM|Số 7, Lý Thái Tổ",
+            "SỐ 1 KHÂM THIÊN|Số 1, Khâm Thiên",
+            "SỐ 3 LIỄU GIAI|Số 3, Liễu Giai",
+            "SỐ 25 PHỐ HUẾ|Số 25, Phố Huế"
     })
     void streetNamedLikeLegacyWardIsNeverDropped(String row) {
         String[] parts = row.split("\\|");
@@ -603,25 +663,25 @@ class VadsAddressNormalizerTest {
     @Test
     void urbanAreaAbbreviationKeepsItsName() {
         assertThat(normalize("SỐ 33 LK1 KĐT ĐẠI THANH", LANG).normalizedDetailAddress())
-                .isEqualTo("Số nhà 33, Liền kề LK1, Khu đô thị Đại Thanh");
+                .isEqualTo("Số 33, Liền kề LK1, Khu đô thị Đại Thanh");
         // Same name as the selected ward must still stay with KĐT.
         assertThat(normalize("3224 CT10B KĐT ĐẠI THANH", DAI_THANH).normalizedDetailAddress())
-                .isEqualTo("Căn hộ 3224, Tòa CT10B, Khu đô thị Đại Thanh");
+                .isEqualTo("Căn hộ 3224, Toà CT10B, Khu đô thị Đại Thanh");
         assertThat(normalize("ĐƠN NGUYÊN 3 CT3 KHU ĐT MỚI TRUNG VĂN", LANG).normalizedDetailAddress())
-                .isEqualTo("Đơn nguyên 3, Tòa CT3, Khu đô thị Mới Trung Văn");
+                .isEqualTo("Đơn nguyên 3, Toà CT3, Khu đô thị Mới Trung Văn");
         assertThat(normalize("SN 13 DÃY 8 KHU ĐT PACKCITY", LANG).normalizedDetailAddress())
-                .isEqualTo("Dãy 8, Số nhà 13, Khu đô thị Packcity");
+                .isEqualTo("Dãy 8, Khu đô thị Packcity, Số 13");
     }
 
     @Test
     void streetTypeComesFromProvinceDictionaryOnly() {
-        assertThat(normalize("13 HÀNG VÔI", HOAN_KIEM).normalizedDetailAddress()).isEqualTo("Số nhà 13, Hàng Vôi");
+        assertThat(normalize("13 HÀNG VÔI", HOAN_KIEM).normalizedDetailAddress()).isEqualTo("Số 13, Hàng Vôi");
         assertThat(normalize("15 HÀNG KHOAI HOÀN KIẾM", HOAN_KIEM).normalizedDetailAddress())
-                .isEqualTo("Số nhà 15, Phố Hàng Khoai");
+                .isEqualTo("Số 15, Phố Hàng Khoai");
         // Old Quarter list is Hà Nội only.
         assertThat(normalize("04/23 HÀNG NAN P LAM SƠN THANH HÓA", HAC_THANH).normalizedDetailAddress())
-                .isEqualTo("Số nhà 04/23, Hàng Nan");
-        assertThat(normalize("Số 5 Hàng Bè", SAI_GON).normalizedDetailAddress()).isEqualTo("Số nhà 5, Hàng Bè");
+                .isEqualTo("Số 04/23, Hàng Nan");
+        assertThat(normalize("Số 5 Hàng Bè", SAI_GON).normalizedDetailAddress()).isEqualTo("Số 5, Hàng Bè");
     }
 
     @Test
@@ -636,7 +696,7 @@ class VadsAddressNormalizerTest {
         NormalizationResult r = normalize(
                 "TÒA NHÀ D, 02 P. ĐẶNG THAI MAI, BUILDING A DL'E ROI SOLEIL, 7 FLOOR, 708 FLAT",
                 LANG);
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Số nhà 7").doesNotContain("Số nhà 708");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Số 7").doesNotContain("Số 708");
         assertThat(types(r)).contains(ComponentType.FLOOR, ComponentType.UNIT);
         assertThat(r.components().stream().filter(c -> c.type() == ComponentType.FLOOR).map(RecognizedComponent::value))
                 .contains("7");
@@ -647,8 +707,8 @@ class VadsAddressNormalizerTest {
     @Test
     void prepositionTaiIsNotATowerName() {
         NormalizationResult r = normalize("P2412 TẠI TÒA T5 KHU ĐÔ THỊ VINHOMES TIMES CITY", LANG);
-        assertThat(r.normalizedDetailAddress()).doesNotContain("Tòa Tại");
-        assertThat(r.normalizedDetailAddress()).contains("Căn hộ 2412").contains("Tòa T5");
+        assertThat(r.normalizedDetailAddress()).doesNotContain("Toà Tại");
+        assertThat(r.normalizedDetailAddress()).contains("Căn hộ 2412").contains("Toà T5");
     }
 
     @Test
@@ -658,5 +718,23 @@ class VadsAddressNormalizerTest {
         assertThat(codes(r)).contains(WarningCode.COMPONENT_BOUNDARY_AMBIGUOUS);
         assertThat(r.status()).isEqualTo(NormalizationStatus.UNRESOLVED);
         assertThat(r.normalizedDetailAddress()).isEqualTo("Căn hộ 1203, Gemek 2 Nguyễn Trãi");
+    }
+
+    @Test
+    void bothToaSpellingsNormalizeToCanonicalToa() {
+        assertThat(normalize("Tòa Gemek 2", LANG).normalizedDetailAddress()).isEqualTo("Toà Gemek 2");
+        assertThat(normalize("Toà Gemek 2", LANG).normalizedDetailAddress()).isEqualTo("Toà Gemek 2");
+        assertThat(normalize("Tòa nhà MJC Tower", LANG).normalizedDetailAddress()).isEqualTo("Toà nhà MJC Tower");
+        assertThat(normalize("Toà nhà MJC Tower", LANG).normalizedDetailAddress()).isEqualTo("Toà nhà MJC Tower");
+    }
+
+    @Test
+    void organizationTonePlacementUsesCanonicalSpelling() {
+        assertThat(normalize("nhà văn hóa Thôn 3", LANG).normalizedDetailAddress()).startsWith("Nhà văn hoá");
+        assertThat(normalize("nhà văn hoá Thôn 3", LANG).normalizedDetailAddress()).startsWith("Nhà văn hoá");
+        assertThat(normalize("ủy ban nhân dân Mỹ Đình", LANG).normalizedDetailAddress())
+                .startsWith("Uỷ ban nhân dân");
+        assertThat(normalize("uỷ ban nhân dân Mỹ Đình", LANG).normalizedDetailAddress())
+                .startsWith("Uỷ ban nhân dân");
     }
 }

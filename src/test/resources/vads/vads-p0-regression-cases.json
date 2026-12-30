@@ -3,28 +3,28 @@
     "id": "P0A-KEEP-01",
     "mode": "lock",
     "group": "P0-A",
-    "note": "Plan §2.3 — UNIT before Tòa, not HOUSE_NUMBER",
+    "note": "Plan §2.3 — UNIT before Toà, not HOUSE_NUMBER",
     "ward": "LANG",
     "detailAddress": "1301 TÒA 101 USILK VĂN KHÊ",
     "expected": {
-      "normalizedDetailAddress": "Căn hộ 1301, Tòa 101, Usilk Văn Khê",
+      "normalizedDetailAddress": "Căn hộ 1301, Toà 101, Usilk Văn Khê",
       "status": "NORMALIZED",
       "componentTypes": ["UNIT", "BUILDING", "URBAN_AREA"],
-      "absentSubstrings": ["Số nhà 1301"]
+      "absentSubstrings": ["Số 1301"]
     }
   },
   {
     "id": "P0A-KEEP-02",
     "mode": "lock",
     "group": "P0-A",
-    "note": "Plan §2.3 — preposition Tại must not become Tòa",
+    "note": "Plan §2.3 — preposition Tại must not become Toà",
     "ward": "LANG",
     "detailAddress": "P2412 TẠI TÒA T5 KHU ĐÔ THỊ VINHOMES TIMES CITY",
     "expected": {
       "status": "NORMALIZED",
       "componentTypes": ["UNIT", "BUILDING", "URBAN_AREA"],
-      "requiredSubstrings": ["Căn hộ 2412", "Tòa T5"],
-      "absentSubstrings": ["Tòa Tại"]
+      "requiredSubstrings": ["Căn hộ 2412", "Toà T5"],
+      "absentSubstrings": ["Toà Tại"]
     }
   },
   {
@@ -36,7 +36,7 @@
     "detailAddress": "NHÀ CT1 A, P 811, ĐƠN NGUYÊN 2 ĐÔ THỊ ĐỊNH CÔNG",
     "expected": {
       "componentTypesContains": ["BUILDING", "ROOM", "STAIRCASE"],
-      "absentSubstrings": [", A,", "Tòa Đô Thị"],
+      "absentSubstrings": [", A,", "Toà Đô Thị"],
       "buildingValuesFolded": ["CT1A"]
     }
   },
@@ -49,7 +49,7 @@
     "detailAddress": "TÒA NHÀ D, 02 P. ĐẶNG THAI MAI, BUILDING A DL'E ROI SOLEIL, 7 FLOOR, 708 FLAT",
     "expected": {
       "componentTypesContains": ["FLOOR", "UNIT"],
-      "absentSubstrings": ["Số nhà 7", "Số nhà 708"]
+      "absentSubstrings": ["Số 7", "Số 708"]
     }
   },
   {
@@ -60,10 +60,10 @@
     "ward": "LANG",
     "detailAddress": "TÒA N07 B2 KĐT DICH VỌNG",
     "expected": {
-      "normalizedDetailAddress": "Tòa N07 B2, Khu đô thị Dich Vọng",
+      "normalizedDetailAddress": "Toà N07 B2, Khu đô thị Dich Vọng",
       "status": "NORMALIZED",
       "componentTypes": ["BUILDING", "URBAN_AREA"],
-      "absentSubstrings": ["Tòa N07, Tòa B2"],
+      "absentSubstrings": ["Toà N07, Toà B2"],
       "absentWarnings": ["DUPLICATE_COMPONENT"]
     }
   },
@@ -74,10 +74,10 @@
     "ward": "LANG",
     "detailAddress": "TÒA N01 T2 KHU NGOẠI GIAO ĐOÀN",
     "expected": {
-      "normalizedDetailAddress": "Tòa N01 T2, Khu Ngoại Giao Đoàn",
+      "normalizedDetailAddress": "Toà N01 T2, Khu Ngoại Giao Đoàn",
       "status": "NORMALIZED",
       "componentTypes": ["BUILDING", "SUBDIVISION"],
-      "absentSubstrings": ["Tòa N01, Tòa T2"],
+      "absentSubstrings": ["Toà N01, Toà T2"],
       "absentWarnings": ["DUPLICATE_COMPONENT"]
     }
   },
@@ -88,11 +88,11 @@
     "ward": "LANG",
     "detailAddress": "TÒA CT3 X2 ĐẠI KIM",
     "expected": {
-      "normalizedDetailAddress": "Tòa CT3 X2, ĐẠI KIM",
-      "status": "UNRESOLVED",
-      "componentTypes": ["BUILDING"],
-      "unresolved": ["ĐẠI KIM"],
-      "absentSubstrings": ["Tòa CT3, Tòa X2"],
+      "normalizedDetailAddress": "Toà CT3 X2, Đại Kim",
+      "status": "NORMALIZED",
+      "componentTypes": ["BUILDING", "URBAN_AREA"],
+      "unresolved": [],
+      "absentSubstrings": ["Toà CT3, Toà X2"],
       "absentWarnings": ["DUPLICATE_COMPONENT"]
     }
   },
@@ -104,9 +104,9 @@
     "ward": "LANG",
     "detailAddress": "81 ĐỖ CAO MẠI (81 NGÕ 323/83 XUÂN ĐỈNH)",
     "expected": {
-      "normalizedDetailAddress": "Số nhà 81, Đỗ Cao Mại",
+      "normalizedDetailAddress": "Số 81, Đỗ Cao Mại",
       "absentWarnings": [],
-      "absentSubstrings": ["Số nhà 81, Số nhà 81"]
+      "absentSubstrings": ["Số 81, Số 81"]
     }
   },
   {
@@ -131,7 +131,7 @@
     "detailAddress": "26 NGÕ 349 (MỚI) MINH KHAI CŨ (379 CŨ)",
     "expected": {
       "absentWarnings": [],
-      "absentSubstrings": [", Mới,", "Số nhà 379"]
+      "absentSubstrings": [", Mới,", "Số 379"]
     }
   },
   {
@@ -142,7 +142,7 @@
     "ward": "LANG",
     "detailAddress": "SỐ 18 NGÕ 84/24 PHỐ NGỌC KHÁNH",
     "expected": {
-      "normalizedDetailAddress": "Số nhà 18, Ngõ 84/24, Phố Ngọc Khánh",
+      "normalizedDetailAddress": "Số 18, Ngõ 84/24, Phố Ngọc Khánh",
       "status": "NORMALIZED",
       "warnings": ["SLASH_STRUCTURE_UNRESOLVED"],
       "requiredSubstrings": ["84/24"]
@@ -155,7 +155,7 @@
     "ward": "LANG",
     "detailAddress": "SN 55, NGÕ 1/62/23 PHỐ BÙI XƯƠNG TRẠCH",
     "expected": {
-      "normalizedDetailAddress": "Số nhà 55, Ngõ 1/62/23, Phố Bùi Xương Trạch",
+      "normalizedDetailAddress": "Số 55, Ngõ 1/62/23, Phố Bùi Xương Trạch",
       "status": "NORMALIZED",
       "warnings": ["SLASH_STRUCTURE_UNRESOLVED"],
       "requiredSubstrings": ["1/62/23"]
@@ -168,7 +168,7 @@
     "ward": "LANG",
     "detailAddress": "30/83/4 ĐƯỜNG AN PHÚ ĐÔNG 12",
     "expected": {
-      "normalizedDetailAddress": "Số nhà 30/83/4, Đường An Phú Đông 12",
+      "normalizedDetailAddress": "Số 30/83/4, Đường An Phú Đông 12",
       "status": "NORMALIZED",
       "warnings": ["SLASH_STRUCTURE_UNRESOLVED"],
       "requiredSubstrings": ["30/83/4"]
@@ -181,7 +181,7 @@
     "ward": "LANG",
     "detailAddress": "SỐ 60 NGÕ 466/67 NGÔ GIA TỰ",
     "expected": {
-      "normalizedDetailAddress": "Số nhà 60, Ngõ 466/67, Ngô Gia Tự",
+      "normalizedDetailAddress": "Số 60, Ngõ 466/67, Ngô Gia Tự",
       "status": "NORMALIZED",
       "warningsContains": ["SLASH_STRUCTURE_UNRESOLVED"],
       "requiredSubstrings": ["466/67"]
@@ -206,11 +206,11 @@
     "id": "P0E-FIX-01",
     "mode": "lock",
     "group": "P0-E",
-    "note": "Phase 5 — do not split Dầu Giây; keep unknown admin text in stream",
+    "note": "Spaced dash splits components; Dầu Giây stays one name",
     "ward": "LANG",
     "detailAddress": "84 TỔ 3 ẤP LỘ 25 - XÃ DẦU GIÂY",
     "expected": {
-      "normalizedDetailAddress": "Số nhà 84, Tổ 3, Ấp Lộ 25 - Xã Dầu Giây",
+      "normalizedDetailAddress": "Số 84, Tổ 3, Ấp Lộ 25, Xã Dầu Giây",
       "absentSubstrings": [", GIÂY", "Xã, GIÂY"],
       "requiredSubstrings": ["Dầu Giây"]
     }

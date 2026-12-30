@@ -49,10 +49,10 @@ class BuildingLibraryStrongestComplexUrbanTest {
     void s2_towerUsesStrongestComplexParent() {
         Building weak = seedComplex("TSQ", "Chung cư TSQ", 3, 100);
         Building strong = seedComplex("TSQ", "Chung cư TSQ", 55, 101);
-        seedTower("T2B", "Tòa T2B", 1, weak.getId());
-        Building t2bStrong = seedTower("T2B", "Tòa T2B", 8, strong.getId());
+        seedTower("T2B", "Toà T2B", 1, weak.getId());
+        Building t2bStrong = seedTower("T2B", "Toà T2B", 8, strong.getId());
 
-        NormalizationResult r = normalize("Tòa T2B, Chung cư TSQ");
+        NormalizationResult r = normalize("Toà T2B, Chung cư TSQ");
         Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
         BuildingAttachment primary = library.selectPrimary(r, map);
 
@@ -82,16 +82,117 @@ class BuildingLibraryStrongestComplexUrbanTest {
     }
 
     @Test
-    @DisplayName("S4 hai Tòa CT1 khác cha, gọi Tòa CT1 → không gắn, không tạo")
-    void s4_shortTowerWithoutParentStaysUnresolved() {
-        seedTower("CT1", "Tòa CT1", 9, 100);
-        seedTower("CT1", "Tòa CT1", 4, 101);
+    @DisplayName("S4/T4 hai Toà CT1 khác cha, gọi Toà CT1 → gắn bản usage cao hơn, không tạo")
+    void s4_shortTowerWithoutParentPicksStrongest() {
+        Building strong = seedTower("CT1", "Toà CT1", 9, 100);
+        seedTower("CT1", "Toà CT1", 4, 101);
 
-        NormalizationResult r = normalize("Tòa CT1");
-        Map<RecognizedComponent, BuildingAttachment> map = library.resolveAfterNormalize(r);
+        BuildingAttachment att = attachBuilding(normalize("Toà CT1"));
 
-        assertThat(map).isEmpty();
+        assertThat(att.buildingId()).isEqualTo(strong.getId());
         assertThat(countKey("ct1")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("T1 hai Toà Gemek 2 khác cha → gắn usage cao hơn")
+    void t1_duplicateTowerPicksHigherUsage() {
+        seedTower("Gemek 2", "Toà Gemek 2", 3, 100);
+        Building strong = seedTower("Gemek 2", "Toà Gemek 2", 55, 101);
+
+        BuildingAttachment att = attachBuilding(normalize("Toà Gemek 2"));
+
+        assertThat(att.buildingId()).isEqualTo(strong.getId());
+        assertThat(countKey("gemek2")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("T2 Chung cư Gemek 2 cùng tập match_key → cùng bản mạnh nhất với T1")
+    void t2_complexAliasPicksSameStrongestTowerKey() {
+        seedTower("Gemek 2", "Toà Gemek 2", 3, 100);
+        Building strong = seedTower("Gemek 2", "Toà Gemek 2", 55, 101);
+
+        BuildingAttachment tower = attachBuilding(normalize("Toà Gemek 2"));
+        BuildingAttachment complex = attachBuilding(normalize("Chung cư Gemek 2"));
+
+        assertThat(complex.buildingId()).isEqualTo(tower.buildingId());
+        assertThat(complex.buildingId()).isEqualTo(strong.getId());
+        assertThat(countKey("gemek2")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("T3 gọi lại T1 → cùng buildingId")
+    void t3_repeatTowerCallKeepsSameId() {
+        seedTower("Gemek 2", "Toà Gemek 2", 3, 100);
+        Building strong = seedTower("Gemek 2", "Toà Gemek 2", 55, 101);
+
+        Integer first = attachBuilding(normalize("Toà Gemek 2")).buildingId();
+        Integer second = attachBuilding(normalize("Toà Gemek 2")).buildingId();
+
+        assertThat(first).isEqualTo(strong.getId());
+        assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("T6 VERIFIED usage thấp thắng PENDING usage cao cho toà không cha")
+    void t6_verifiedTowerBeatsHigherUsagePending() {
+        Building pending = seedTower("Gemek 2", "Toà Gemek 2", 80, 100);
+        Building verified = seedVerifiedTower("Gemek 2", "Toà Gemek 2", 1, 101);
+
+        BuildingAttachment att = attachBuilding(normalize("Toà Gemek 2"));
+
+        assertThat(att.buildingId()).isEqualTo(verified.getId());
+        assertThat(pending.getBuildingStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("T7 cùng usage cùng PENDING → id nhỏ hơn")
+    void t7_towerTieBreaksToOldestId() {
+        Building older = seedTower("Gemek 2", "Toà Gemek 2", 7, 100);
+        seedTower("Gemek 2", "Toà Gemek 2", 7, 101);
+
+        BuildingAttachment att = attachBuilding(normalize("Toà Gemek 2"));
+
+        assertThat(att.buildingId()).isEqualTo(older.getId());
+    }
+
+    @Test
+    @DisplayName("T8 còn bản mồ côi → chọn mồ côi, không chọn bản đã có cha")
+    void t8_orphanTowerWinsOverParented() {
+        Building orphan = seedTower("Gemek 2", "Toà Gemek 2", 1, null);
+        seedTower("Gemek 2", "Toà Gemek 2", 99, 101);
+
+        BuildingAttachment att = attachBuilding(normalize("Toà Gemek 2"));
+
+        assertThat(att.buildingId()).isEqualTo(orphan.getId());
+    }
+
+    @Test
+    @DisplayName("T9 CT1 + KĐT Green không lấy CT1 của Blue")
+    void t9_towerWithParentDoesNotTakeOtherParent() {
+        Building green = seedUrban("Green", "Khu đô thị Green", 5, null);
+        Building blue = seedUrban("Blue", "Khu đô thị Blue", 5, null);
+        Building ct1Green = seedTower("CT1", "Toà CT1", 1, green.getId());
+        seedTower("CT1", "Toà CT1", 9, blue.getId());
+
+        BuildingAttachment att = attachBuilding(normalize("Toà CT1, Khu đô thị Green"));
+
+        assertThat(att.buildingId()).isEqualTo(ct1Green.getId());
+        assertThat(att.parentBuildingId()).isEqualTo(green.getId());
+    }
+
+    @Test
+    @DisplayName("T10 NORMALIZED không đổi câu chuẩn khi chọn toà mạnh nhất")
+    void t10_normalizeTextUnchangedForTower() {
+        seedTower("Gemek 2", "Toà Gemek 2", 3, 100);
+        seedTower("Gemek 2", "Toà Gemek 2", 55, 101);
+
+        NormalizationResult r = normalize("Toà Gemek 2");
+        String detail = r.normalizedDetailAddress();
+        library.resolveAfterNormalize(r);
+
+        assertThat(r.status()).isEqualTo(NormalizationStatus.NORMALIZED);
+        assertThat(r.normalizedDetailAddress()).isEqualTo(detail);
+        assertThat(detail).isEqualTo("Toà Gemek 2");
     }
 
     @Test
@@ -99,10 +200,10 @@ class BuildingLibraryStrongestComplexUrbanTest {
     void s5_shortTowerWithParentUsesThatParent() {
         Building green = seedUrban("Green", "Khu đô thị Green", 5, null);
         Building blue = seedUrban("Blue", "Khu đô thị Blue", 5, null);
-        Building ct1Green = seedTower("CT1", "Tòa CT1", 1, green.getId());
-        seedTower("CT1", "Tòa CT1", 9, blue.getId());
+        Building ct1Green = seedTower("CT1", "Toà CT1", 1, green.getId());
+        seedTower("CT1", "Toà CT1", 9, blue.getId());
 
-        BuildingAttachment att = attachBuilding(normalize("Tòa CT1, Khu đô thị Green"));
+        BuildingAttachment att = attachBuilding(normalize("Toà CT1, Khu đô thị Green"));
 
         assertThat(att.buildingId()).isEqualTo(ct1Green.getId());
         assertThat(att.parentBuildingId()).isEqualTo(green.getId());
@@ -197,8 +298,18 @@ class BuildingLibraryStrongestComplexUrbanTest {
         return b;
     }
 
-    private Building seedTower(String name, String alias, long usage, int parentId) {
+    private Building seedTower(String name, String alias, long usage, Integer parentId) {
         Building b = store.seedPending(name, "tower",
+                BuildingLibraryService.buildingMatchKey(name),
+                AN_KHANH.wardCode(), AN_KHANH.provinceCode(), alias);
+        b.setBuildingType("BUILDING");
+        b.setUsageCount(usage);
+        b.setParentBuildingId(parentId);
+        return b;
+    }
+
+    private Building seedVerifiedTower(String name, String alias, long usage, int parentId) {
+        Building b = store.seedVerified(name, "tower",
                 BuildingLibraryService.buildingMatchKey(name),
                 AN_KHANH.wardCode(), AN_KHANH.provinceCode(), alias);
         b.setBuildingType("BUILDING");

@@ -42,7 +42,7 @@ public enum ComponentType {
     private static final Set<ComponentType> STREET_CONTEXT = EnumSet.of(HOUSE_NUMBER, LANE, ALLEY, KILOMETER_MARKER);
     /** A house number written right before one of these is the street address of the whole place. */
     private static final Set<ComponentType> STREET_CHAIN = EnumSet.of(LANE, ALLEY, KILOMETER_MARKER, STREET);
-    private static final Set<ComponentType> MULTIPLE_ALLOWED = EnumSet.of(LANE, ALLEY, ORGANIZATION);
+    private static final Set<ComponentType> MULTIPLE_ALLOWED = EnumSet.of(LANE, ALLEY, ORGANIZATION, HAMLET);
     /** Contexts where a free span may still start with a tower code ({@code HH1A}, {@code K6}, {@code B01}). */
     private static final Set<ComponentType> TOWER_CODE_CONTEXT = EnumSet.of(UNIT, ROOM, BED, KIOSK, FLOOR, STAIRCASE,
             BLOCK, TOWER, BUILDING, VILLA, TOWNHOUSE);
@@ -81,7 +81,7 @@ public enum ComponentType {
         return MULTIPLE_ALLOWED.contains(this);
     }
 
-    /** After these, a leading building-code token + remaining name → Tòa + khu đô thị. */
+    /** After these, a leading building-code token + remaining name → Toà + khu đô thị. */
     public boolean allowsTowerCodeSplit() {
         return TOWER_CODE_CONTEXT.contains(this);
     }

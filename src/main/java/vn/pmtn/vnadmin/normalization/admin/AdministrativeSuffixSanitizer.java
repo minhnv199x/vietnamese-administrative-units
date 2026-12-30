@@ -17,6 +17,7 @@ import vn.pmtn.vnadmin.normalization.rules.AbbreviationRule;
 import vn.pmtn.vnadmin.normalization.rules.AdminPrefixLevel;
 import vn.pmtn.vnadmin.normalization.rules.AdminPrefixRule;
 import vn.pmtn.vnadmin.normalization.rules.ComponentType;
+import vn.pmtn.vnadmin.normalization.rules.KeywordRule;
 import vn.pmtn.vnadmin.normalization.rules.VadsRules;
 import vn.pmtn.vnadmin.normalization.text.PreprocessedText;
 import vn.pmtn.vnadmin.normalization.text.TextForm;
@@ -34,6 +35,13 @@ public class AdministrativeSuffixSanitizer {
     private static final int MAX_NAME_TOKENS = 5;
     private static final int MAX_UNKNOWN_NAME_TOKENS = 4;
     private static final Set<String> HOUSE_NUMBER_WORDS = Set.of("so", "sn", "nha");
+    private static final Set<String> ADMIN_ABBREVIATIONS = Set.of("hn", "hcm", "cg", "hbt", "lb");
+    private static final Set<String> PLACE_PREFIXES = Set.of(
+            "ta", "huu", "dong", "tay", "nam", "bac", "thuong", "ha", "noi", "ngoai");
+    private static final String FORMER_CU_MARKS = VadsText.marks("cũ");
+    private static final Set<String> CORE_KEYWORDS = Set.of(
+            "so", "sn", "nha", "ngo", "ngach", "hem", "kiet", "duong", "pho", "thon", "xom", "ap",
+            "to", "tdp", "doi", "lo", "can", "tang", "toa", "chung");
 
     private final VadsRules rules;
     private final KeywordScanner scanner;
@@ -55,11 +63,20 @@ public class AdministrativeSuffixSanitizer {
 
         removeParentheticalNotes(ctx);
         removeInstructionNoise(ctx);
+        removeRelativeCues(ctx);
         removeDirectionalNoise(ctx);
+        ctx.catalogDash = catalogNameDashes(ctx);
         removeWholeSegments(ctx);
         removePrefixedExpressions(ctx);
+        removeAbbreviatedUnknownXa(ctx);
         removeTrailingProvinces(ctx);
         removeTrailingBareAdmin(ctx);
+        removeDashAdminTails(ctx);
+        removeTrailingAdminAbbreviations(ctx);
+        removeLeftoverFormerMarkers(ctx);
+        removeTrailingProvinces(ctx);
+        removeDanglingDashes(ctx);
+        stripHyphenLeftByRemovedTail(ctx);
 
         ctx.mentions.sort(Comparator.comparingInt(AdminMention::rawStart));
         return new SanitizedInput(text, tokens, ctx.removed, List.copyOf(ctx.mentions), List.copyOf(ctx.strippedNotes),
@@ -159,9 +176,235 @@ public class AdministrativeSuffixSanitizer {
             String fold = VadsText.foldKey(ctx.tokens.get(i).bare());
             if (!"cuoi".equals(fold) && !"dau".equals(fold)) continue;
             if (nextWord(ctx, i + 1) >= 0) continue;
+            if (directionalTokenBelongsToName(ctx, i)) continue;
             ctx.removed[i] = true;
             ctx.strippedNoise.add(ctx.tokens.get(i).bare());
         }
+    }
+
+    /**
+     * {@code … GẦN BV ĐỨC PHÚC}, {@code … - GỬI CỔNG BẢO VỆ}: drop the delivery clause when another
+     * address core exists. A cue-only line stays so the validator can keep {@code LANDMARK_ONLY}.
+     */
+    private void removeRelativeCues(Context ctx) {
+        int i = 0;
+        while (i < ctx.tokens.size()) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) {
+                i++;
+                continue;
+            }
+            int cueLen = relativeCueLength(ctx, i);
+            if (cueLen == 0) {
+                i++;
+                continue;
+            }
+            // Leading "GẦN VĂN MIẾU, SỐ 10 …" stays a landmark cue. Only trailing notes after a core are dropped.
+            if (!isTrailingCue(ctx, i)) {
+                i += cueLen;
+                continue;
+            }
+            int clauseEnd = i + cueLen;
+            while (clauseEnd < ctx.tokens.size() && !isCommaBoundary(ctx, clauseEnd)) clauseEnd++;
+            if (!hasAddressCoreOutside(ctx, i, clauseEnd)) {
+                i += cueLen;
+                continue;
+            }
+            int start = i;
+            if (start > 0 && isDashSep(ctx.tokens.get(start - 1))) start--;
+            String note = joinBare(ctx.tokens, i, clauseEnd).trim();
+            for (int k = start; k < clauseEnd; k++) ctx.removed[k] = true;
+            if (!note.isEmpty()) recordInstruction(ctx, note, i, clauseEnd);
+            i = clauseEnd;
+        }
+    }
+
+    private boolean isTrailingCue(Context ctx, int i) {
+        for (int k = i - 1; k >= 0; k--) {
+            if (ctx.removed[k]) continue;
+            Token token = ctx.tokens.get(k);
+            if (token.separator()) return isCommaBoundary(ctx, k) || isDashSep(token);
+            return false;
+        }
+        return false;
+    }
+
+    private int relativeCueLength(Context ctx, int i) {
+        String fold = VadsText.foldKey(ctx.tokens.get(i).bare());
+        if ("gan".equals(fold) || "gui".equals(fold)) return 1;
+        int next = nextWord(ctx, i + 1);
+        if ("doi".equals(fold) && next >= 0 && "dien".equals(VadsText.foldKey(ctx.tokens.get(next).bare()))) {
+            return next - i + 1;
+        }
+        return 0;
+    }
+
+    private boolean hasAddressCoreOutside(Context ctx, int clauseStart, int clauseEnd) {
+        for (int i = 0; i < ctx.tokens.size(); i++) {
+            if (i >= clauseStart && i < clauseEnd) continue;
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            String bare = ctx.tokens.get(i).bare();
+            if (VadsPatterns.isHouseNumberLike(bare) || VadsText.containsDigit(bare)) return true;
+            if (CORE_KEYWORDS.contains(VadsText.foldKey(bare))) return true;
+        }
+        return false;
+    }
+
+    private static boolean isCommaBoundary(Context ctx, int i) {
+        if (i < 0 || i >= ctx.tokens.size()) return true;
+        Token token = ctx.tokens.get(i);
+        return token.separator() && (",".equals(token.text()) || ";".equals(token.text()) || "|".equals(token.text()));
+    }
+
+    /** {@code X.PHÌ MÔ}: abbreviated xã/huyện with a name, even when the name is missing from the local catalog. */
+    private void removeAbbreviatedUnknownXa(Context ctx) {
+        int i = 0;
+        while (i < ctx.tokens.size()) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) {
+                i++;
+                continue;
+            }
+            Token token = ctx.tokens.get(i);
+            String fold = VadsText.foldKey(token.bare());
+            boolean xa = "x".equals(fold) && token.dotted();
+            boolean huyen = "h".equals(fold) && token.dotted();
+            boolean quan = "q".equals(fold) && token.dotted();
+            if (!xa && !huyen && !quan) {
+                i++;
+                continue;
+            }
+            // "TÒA H. BỆNH VIỆN": H. is a tower letter, not huyện. Only strip at a segment start.
+            if (!isSegmentStart(ctx, i)) {
+                i++;
+                continue;
+            }
+            int nameStart = i + 1;
+            while (nameStart < ctx.tokens.size() && ctx.removed[nameStart]) nameStart++;
+            if (nameStart >= ctx.tokens.size() || ctx.tokens.get(nameStart).separator()) {
+                i++;
+                continue;
+            }
+            int end = nameStart;
+            int words = 0;
+            while (end < ctx.tokens.size() && !ctx.tokens.get(end).separator() && !ctx.removed[end]
+                    && words < MAX_UNKNOWN_NAME_TOKENS) {
+                if (VadsText.containsDigit(ctx.tokens.get(end).bare())) break;
+                words++;
+                end++;
+            }
+            if (words == 0) {
+                i++;
+                continue;
+            }
+            Classified known = classifyBare(ctx, AdminNameKeys.lookupKey(joinWords(ctx, nameStart, end)));
+            boolean substantial = words >= 2 || ctx.tokens.get(nameStart).bare().length() >= 3;
+            if (known == null && !substantial) {
+                i++;
+                continue;
+            }
+            if (known == null) {
+                known = new Classified(MentionStatus.LEGACY,
+                        xa ? AdminUnitLevel.WARD : AdminUnitLevel.DISTRICT, null);
+            }
+            accept(ctx, new Found(i, end, known.status == MentionStatus.UNKNOWN
+                    ? new Classified(MentionStatus.LEGACY, known.level, known.entry) : known));
+            i = end;
+        }
+    }
+
+    /** Dash-separated district/province tails, plus a ward sitting between a street and that district. */
+    private void removeDashAdminTails(Context ctx) {
+        boolean strippedAdminTail = false;
+        while (true) {
+            int last = lastWord(ctx);
+            if (last < 0) return;
+            int start = last;
+            while (start > 0 && !ctx.tokens.get(start - 1).separator() && !ctx.removed[start - 1]) start--;
+            if (!followsDashSeparator(ctx, start) || isCatalogDash(ctx, start - 1)) return;
+            String key = AdminNameKeys.lookupKey(joinWords(ctx, start, last + 1));
+            Classified c = classifyBare(ctx, key);
+            if (c == null) return;
+            // "ĐỘI NHÂN - VĨNH PHÚC": Vĩnh Phúc is a former Hà Nội ward / street, not a province tail.
+            if (c.level == AdminUnitLevel.PROVINCE && c.status == MentionStatus.CONFLICT
+                    && nameAlsoLocalUnit(ctx, key)) {
+                c = new Classified(MentionStatus.LEGACY, AdminUnitLevel.WARD, c.entry);
+            }
+            boolean districtOrProvince = c.level == AdminUnitLevel.DISTRICT || c.level == AdminUnitLevel.PROVINCE
+                    || c.level == AdminUnitLevel.COUNTRY;
+            boolean wardAfterAdminTail = c.level == AdminUnitLevel.WARD && strippedAdminTail;
+            if (wardAfterAdminTail && nameAlsoConflictingProvince(ctx, key)) return;
+            if (!districtOrProvince && !wardAfterAdminTail) return;
+            if (!hasAddressCoreOutside(ctx, start, last + 1)) return;
+            accept(ctx, new Found(start, last + 1, c));
+            for (int k = start - 1; k >= 0; k--) {
+                if (ctx.removed[k]) continue;
+                if (isDashSep(ctx.tokens.get(k))) ctx.removed[k] = true;
+                break;
+            }
+            if (districtOrProvince) strippedAdminTail = true;
+        }
+    }
+
+    private void removeTrailingAdminAbbreviations(Context ctx) {
+        for (int round = 0; round < 3; round++) {
+            int last = lastWord(ctx);
+            if (last < 0) return;
+            String fold = VadsText.foldKey(ctx.tokens.get(last).bare());
+            if (!ADMIN_ABBREVIATIONS.contains(fold)) return;
+            if (!hasAddressCoreOutside(ctx, last, last + 1)) return;
+            ctx.removed[last] = true;
+            recordInstruction(ctx, ctx.tokens.get(last).bare(), last, last + 1);
+        }
+    }
+
+    private void removeLeftoverFormerMarkers(Context ctx) {
+        for (int i = 0; i < ctx.tokens.size(); i++) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            Token marker = ctx.tokens.get(i);
+            // Unaccented CU is "cư" in CHUNG CU / DÂN CU / CU BA, not leftover "cũ".
+            if (!"cu".equals(VadsText.foldKey(marker.bare()))) continue;
+            if (!FORMER_CU_MARKS.equals(marker.form().marks())) continue;
+            if (!boundedByDashOrComma(ctx, i)) continue;
+            ctx.removed[i] = true;
+            recordInstruction(ctx, ctx.tokens.get(i).bare(), i, i + 1);
+            if (i > 0 && isDashSep(ctx.tokens.get(i - 1))) ctx.removed[i - 1] = true;
+        }
+    }
+
+    private static boolean isSegmentStart(Context ctx, int i) {
+        for (int k = i - 1; k >= 0; k--) {
+            if (ctx.removed[k]) continue;
+            Token token = ctx.tokens.get(k);
+            if (!token.separator()) return false;
+            return isCommaBoundary(ctx, k) || ".".equals(token.text());
+        }
+        return true;
+    }
+
+    /** {@code XÃ CỔ LOA - CŨ, THÔN}: leftover cũ sits between dash/comma, not inside a name. */
+    private static boolean boundedByDashOrComma(Context ctx, int i) {
+        boolean left = i == 0;
+        for (int k = i - 1; k >= 0; k--) {
+            if (ctx.removed[k]) continue;
+            Token token = ctx.tokens.get(k);
+            left = token.separator() && (isDashSep(token) || isCommaBoundary(ctx, k));
+            break;
+        }
+        boolean right = true;
+        for (int k = i + 1; k < ctx.tokens.size(); k++) {
+            if (ctx.removed[k]) continue;
+            Token token = ctx.tokens.get(k);
+            right = token.separator() && (isDashSep(token) || isCommaBoundary(ctx, k) || ".".equals(token.text()));
+            break;
+        }
+        return left && right;
+    }
+
+    /** Dropped cues / leftover markers stay off the blocking NON_ADDRESS_CONTENT path. */
+    private static void recordInstruction(Context ctx, String text, int start, int end) {
+        int rawStart = ctx.text.rawStart(ctx.tokens.get(start).start());
+        int rawEnd = ctx.text.rawEnd(ctx.tokens.get(Math.max(start, end - 1)).end());
+        ctx.removedContent.add(new RemovedContent(
+                text, "INSTRUCTION_NOISE_REMOVED", RuleIds.SAN_NOISE_STRIP, rawStart, rawEnd));
     }
 
     private static boolean isDenLienHeAt(Context ctx, int i) {
@@ -178,7 +421,17 @@ public class AdministrativeSuffixSanitizer {
     private static boolean isDashSep(Token token) {
         if (!token.separator()) return false;
         String t = token.text();
-        return "-".equals(t) || "–".equals(t) || "—".equals(t);
+        return "-".equals(t) || "_".equals(t) || "–".equals(t) || "—".equals(t);
+    }
+
+    /** {@code LÝ THƯỜNG KIỆT - TRẦN HƯNG ĐẠO}: the name after a spaced dash is the second street. */
+    private static boolean followsDashSeparator(Context ctx, int segmentStart) {
+        for (int i = segmentStart - 1; i >= 0; i--) {
+            if (ctx.removed[i]) continue;
+            if (!ctx.tokens.get(i).separator()) return false;
+            return isDashSep(ctx.tokens.get(i));
+        }
+        return false;
     }
 
     private static int nextWord(Context ctx, int from) {
@@ -203,17 +456,18 @@ public class AdministrativeSuffixSanitizer {
     private void removeWholeSegments(Context ctx) {
         int i = 0;
         while (i < ctx.tokens.size()) {
-            if (ctx.tokens.get(i).separator()) {
+            if (isAdminBoundary(ctx, i) || isCatalogDash(ctx, i)) {
                 i++;
                 continue;
             }
             int end = i;
-            while (end < ctx.tokens.size() && !ctx.tokens.get(end).separator()) end++;
+            while (end < ctx.tokens.size() && !isAdminBoundary(ctx, end)) end++;
             Found prefixed = matchPrefixedAt(ctx, i);
             if (prefixed != null && prefixed.end == end) {
                 accept(ctx, prefixed);
-            } else {
-                Classified bare = classifyBare(ctx, AdminNameKeys.lookupKey(join(ctx.tokens, i, end)));
+            } else if (!followsDashSeparator(ctx, i) && !commaSegmentIsAddressCore(ctx, i)
+                    && !followsBareHouseNumber(ctx, i) && !conflictingProvinceIsStreetCore(ctx, i, end)) {
+                Classified bare = classifyBare(ctx, AdminNameKeys.lookupKey(joinWords(ctx, i, end)));
                 if (bare != null) accept(ctx, new Found(i, end, bare));
             }
             i = end;
@@ -223,7 +477,7 @@ public class AdministrativeSuffixSanitizer {
     private void removePrefixedExpressions(Context ctx) {
         int i = 0;
         while (i < ctx.tokens.size()) {
-            if (ctx.removed[i] || ctx.tokens.get(i).separator()) {
+            if (ctx.removed[i] || isAdminBoundary(ctx, i) || isCatalogDash(ctx, i)) {
                 i++;
                 continue;
             }
@@ -259,17 +513,19 @@ public class AdministrativeSuffixSanitizer {
         // Also strip bare admin at the end of each comma-separated segment.
         int i = 0;
         while (i < ctx.tokens.size()) {
-            if (ctx.tokens.get(i).separator()) {
+            if (isAdminBoundary(ctx, i) || isCatalogDash(ctx, i)) {
                 i++;
                 continue;
             }
             int end = i;
-            while (end < ctx.tokens.size() && !ctx.tokens.get(end).separator()) end++;
-            for (int round = 0; round < 3; round++) {
-                Found found = trailingMatchInRange(ctx, i, end, false);
-                if (found == null) break;
-                accept(ctx, found);
-                end = found.start;
+            while (end < ctx.tokens.size() && !isAdminBoundary(ctx, end)) end++;
+            if (!followsDashSeparator(ctx, i)) {
+                for (int round = 0; round < 3; round++) {
+                    Found found = trailingMatchInRange(ctx, i, end, false);
+                    if (found == null) break;
+                    accept(ctx, found);
+                    end = found.start;
+                }
             }
             i = end;
         }
@@ -290,20 +546,41 @@ public class AdministrativeSuffixSanitizer {
             }
         }
         if (last < 0) return null;
-        for (int len = Math.min(4, last - rangeStart + 1); len >= 1; len--) {
-            int start = last - len + 1;
+        int maxLen = rangeContainsCatalogDash(ctx, rangeStart, last + 1) ? MAX_NAME_TOKENS : 4;
+        List<Integer> trailingWords = trailingAdminWordIndexes(ctx, rangeStart, last + 1);
+        for (int len = Math.min(maxLen, trailingWords.size()); len >= 1; len--) {
+            int start = trailingWords.get(trailingWords.size() - len);
             if (start < rangeStart || !allWords(ctx, start, last + 1)) continue;
-            if (start > rangeStart && isKeywordTail(ctx, start - 1)) continue;
+            if (start > rangeStart && isKeywordTail(ctx, previousWord(ctx, start))) continue;
             if (followsBareHouseNumber(ctx, start)) continue;
-            String key = AdminNameKeys.lookupKey(join(ctx.tokens, start, last + 1));
+            if (start <= rangeStart && commaSegmentIsAddressCore(ctx, rangeStart)) continue;
+            if (start <= rangeStart && conflictingProvinceIsStreetCore(ctx, rangeStart, last + 1)) continue;
+            String key = AdminNameKeys.lookupKey(joinWords(ctx, start, last + 1));
             if (provinceOnly) {
                 Classified c = classifyProvinceName(ctx, key);
+                if (c != null && c.status == MentionStatus.CONFLICT
+                        && continuesStreetName(ctx, rangeStart, start)) {
+                    continue;
+                }
+                if (c != null && c.status == MentionStatus.CONFLICT
+                        && provinceNameIsAddressCore(ctx, rangeStart, start)) {
+                    continue;
+                }
+                if (c != null && c.status == MentionStatus.CONFLICT && nameAlsoLocalUnit(ctx, key)
+                        && continuesStreetName(ctx, rangeStart, start)) {
+                    continue;
+                }
                 if (c != null) return new Found(start, last + 1, c);
                 continue;
             }
             Classified c = classifyBare(ctx, key);
             if (c == null) c = classifyProvinceName(ctx, key);
             if (c == null) continue;
+            // "82 NGỤY NHƯ KON TUM": a conflicting province that continues a street name is not admin.
+            if (c.status == MentionStatus.CONFLICT && c.level == AdminUnitLevel.PROVINCE
+                    && continuesStreetName(ctx, rangeStart, start)) {
+                continue;
+            }
             // Do not strip street/KĐT name tails that collide with admin names
             // ("Số 7 Lý Thái Tổ", "Ngõ 10 Láng Hạ", "KĐT Văn Quán").
             if (safeToStripTrailingBare(ctx, rangeStart, start, last + 1)
@@ -347,24 +624,308 @@ public class AdministrativeSuffixSanitizer {
         // "Thôn Tam | Sơn" keeps its one-word tail; "Thôn Ngọc | Lạc Đạo Văn Lâm" still drops multi-word units.
         if (!sawCode && (bareEnd - bareStart < 2 || hit.end() >= bareStart)) return false;
         return switch (hit.rule().type()) {
-            case RESIDENTIAL_GROUP, HAMLET, UNIT, ROOM, FLOOR -> true;
+            case UNIT, ROOM, FLOOR -> true;
+            // "Tổ 3 Đa Sỹ" keeps Đa Sỹ; "Tổ 3 Đa Sỹ Kiến Hưng" still drops the trailing legacy ward.
+            case RESIDENTIAL_GROUP, HAMLET -> hasPlaceNameBetween(ctx, hit.end(), bareStart);
             default -> false;
         };
     }
 
+    private boolean hasPlaceNameBetween(Context ctx, int from, int bareStart) {
+        for (int i = from; i < bareStart; i++) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            if (!VadsText.startsWithDigit(ctx.tokens.get(i).bare())) return true;
+        }
+        return false;
+    }
+
     /**
-     * {@code 20/246 ĐÀ NẴNG}, {@code SỐ 3 PHÚ THỌ}, {@code 124 XÃ ĐÀN}: words right after a bare house number are the
-     * street name even when they spell an administrative unit.
+     * {@code NGÕ 6/2 VĨNH PHÚC}: the trailing conflicting province name is the street itself.
+     * {@code HỌC VIỆN … QUỐC GIA HỒ CHÍ MINH}: the province words finish an organization name.
      */
-    private boolean followsBareHouseNumber(Context ctx, int start) {
-        int number = start - 1;
-        if (number < 0 || ctx.removed[number] || ctx.tokens.get(number).separator()
-                || !VadsPatterns.isHouseNumberLike(ctx.tokens.get(number).bare())) {
+    private boolean provinceNameIsAddressCore(Context ctx, int rangeStart, int bareStart) {
+        int prev = previousNonSeparator(ctx, bareStart);
+        if (prev >= rangeStart && alleyCodeBeforeProvinceStreet(ctx, rangeStart, prev)) {
+            return true;
+        }
+        String prevFold = "";
+        for (int i = rangeStart; i < bareStart; i++) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            String fold = VadsText.foldKey(ctx.tokens.get(i).bare());
+            if (fold.equals("vien") && prevFold.equals("hoc")) return true;
+            if (fold.equals("gia") && prevFold.equals("quoc")) return true;
+            prevFold = fold;
+        }
+        return false;
+    }
+
+    /** {@code NGÕ 6/2 VĨNH PHÚC}: alley code, then the province-named street. Not {@code KHẢI 7 BẮC GIANG}. */
+    private boolean alleyCodeBeforeProvinceStreet(Context ctx, int rangeStart, int prev) {
+        String bare = ctx.tokens.get(prev).bare();
+        if (!bare.contains("/") && !VadsPatterns.isHouseNumberLike(bare) && !VadsText.containsDigit(bare)) {
             return false;
         }
-        int before = number - 1;
-        if (before < 0 || ctx.removed[before] || ctx.tokens.get(before).separator()) return true;
+        int before = previousNonSeparator(ctx, prev);
+        if (before < rangeStart) return false;
+        KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, before, ctx.removed);
+        if (hit == null) return false;
+        ComponentType type = hit.rule().type();
+        return type == ComponentType.ALLEY || type == ComponentType.LANE || type == ComponentType.HOUSE_NUMBER;
+    }
+
+    private void stripHyphenLeftByRemovedTail(Context ctx) {
+        for (int i = 0; i < ctx.tokens.size(); i++) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            Token token = ctx.tokens.get(i);
+            String text = token.text();
+            if (text.length() < 2) continue;
+            char last = text.charAt(text.length() - 1);
+            if (last != '-' && last != '_' && last != '–' && last != '—') continue;
+            boolean removedAfter = false;
+            boolean remainingAfter = false;
+            for (int k = i + 1; k < ctx.tokens.size(); k++) {
+                if (ctx.tokens.get(k).separator()) continue;
+                if (ctx.removed[k]) removedAfter = true;
+                else remainingAfter = true;
+            }
+            if (removedAfter && !remainingAfter) {
+                ctx.tokens.set(i, Token.word(text.substring(0, text.length() - 1), token.start(), token.end()));
+            }
+        }
+    }
+
+    private boolean nameAlsoLocalUnit(Context ctx, String key) {
+        for (AdminNameEntry e : index.find(key)) {
+            if (e.level() != AdminUnitLevel.DISTRICT && e.level() != AdminUnitLevel.WARD) continue;
+            if (e.era() == AdminEra.LEGACY && ctx.legacyProvinceCodes.contains(e.provinceCode())) return true;
+            if (e.era() == AdminEra.CURRENT && e.level() == AdminUnitLevel.WARD
+                    && e.provinceCode().equals(ctx.selected.provinceCode())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean nameAlsoConflictingProvince(Context ctx, String key) {
+        Classified province = classifyProvinceName(ctx, key);
+        return province != null && province.status == MentionStatus.CONFLICT;
+    }
+
+    private void removeDanglingDashes(Context ctx) {
+        for (int i = 0; i < ctx.tokens.size(); i++) {
+            if (ctx.removed[i] || !isDashSep(ctx.tokens.get(i))) continue;
+            boolean left = false;
+            boolean right = false;
+            for (int k = i - 1; k >= 0; k--) {
+                if (ctx.removed[k] || ctx.tokens.get(k).separator()) continue;
+                left = true;
+                break;
+            }
+            for (int k = i + 1; k < ctx.tokens.size(); k++) {
+                if (ctx.removed[k] || ctx.tokens.get(k).separator()) continue;
+                right = true;
+                break;
+            }
+            if (left && !right) ctx.removed[i] = true;
+        }
+    }
+
+    /** House number / alley / street already started, and at least one name word sits before the trailing province. */
+    private boolean continuesStreetName(Context ctx, int rangeStart, int bareStart) {
+        boolean sawAnchor = false;
+        boolean sawName = false;
+        for (int i = rangeStart; i < bareStart; i++) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, i, ctx.removed);
+            if (hit != null) {
+                ComponentType type = hit.rule().type();
+                if (type == ComponentType.HOUSE_NUMBER || type == ComponentType.ALLEY || type == ComponentType.LANE
+                        || type == ComponentType.STREET) {
+                    sawAnchor = true;
+                }
+                i = hit.end() - 1;
+                continue;
+            }
+            if (VadsPatterns.isHouseNumberLike(ctx.tokens.get(i).bare())) {
+                sawAnchor = true;
+                continue;
+            }
+            sawName = true;
+        }
+        return sawAnchor && sawName;
+    }
+
+    /**
+     * Canonical detail keeps the street / place core after a comma:
+     * {@code Số nhà 7, Lý Thái Tổ}, {@code Số nhà 18, Ngõ 433, Bạch Mai}, {@code Ngõ 10, Láng Hạ}.
+     * A later bare admin name is still stripped once a street or place name is already present
+     * ({@code Số nhà 40, Ngõ 80, Lê Trọng Tấn, Thanh Xuân}).
+     */
+    private boolean commaSegmentIsAddressCore(Context ctx, int segmentStart) {
+        if (!hasPrecedingAddressAnchor(ctx, segmentStart)) return false;
+        return !previousHasPlaceName(ctx, segmentStart);
+    }
+
+    private boolean hasPrecedingAddressAnchor(Context ctx, int before) {
+        for (int i = 0; i < before; i++) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
+            KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, i, ctx.removed);
+            if (hit != null) {
+                ComponentType type = hit.rule().type();
+                if (isAddressAnchor(type)) {
+                    return true;
+                }
+                i = hit.end() - 1;
+                continue;
+            }
+            if (VadsPatterns.isHouseNumberLike(ctx.tokens.get(i).bare())
+                    || HOUSE_NUMBER_WORDS.contains(VadsText.foldKey(ctx.tokens.get(i).bare()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean previousHasPlaceName(Context ctx, int before) {
+        int i = 0;
+        while (i < before) {
+            if (ctx.removed[i] || isAdminBoundary(ctx, i) || isCatalogDash(ctx, i)) {
+                i++;
+                continue;
+            }
+            int end = i;
+            while (end < before && !isAdminBoundary(ctx, end)) end++;
+            if (segmentHasStreetOrPlaceName(ctx, i, end)) return true;
+            i = end;
+        }
+        return false;
+    }
+
+    /**
+     * A previous comma segment already names the street or place:
+     * {@code Lê Trọng Tấn}, {@code Ngõ Hàng Bột}, {@code Phố Nhĩ}, {@code Thôn Phoe}.
+     * Building / block names and numbered alleys do not count
+     * ({@code Dãy Nhà Kinh Doanh}, {@code Toà D6}, {@code Ngõ 40}).
+     */
+    private boolean segmentHasStreetOrPlaceName(Context ctx, int start, int end) {
+        boolean geoKeyword = false;
+        boolean structureOnly = false;
+        boolean letterName = false;
+        int i = start;
+        while (i < end) {
+            if (ctx.removed[i] || ctx.tokens.get(i).separator() || isCatalogDash(ctx, i)) {
+                i++;
+                continue;
+            }
+            KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, i, ctx.removed);
+            if (hit != null) {
+                ComponentType type = hit.rule().type();
+                if (isGeoNameKeyword(type)) geoKeyword = true;
+                else if (isAddressAnchor(type) || type == ComponentType.ORGANIZATION
+                        || type == ComponentType.RESIDENTIAL_AREA) {
+                    structureOnly = true;
+                }
+                i = hit.end();
+                continue;
+            }
+            String bare = ctx.tokens.get(i).bare();
+            if (VadsPatterns.isHouseNumberLike(bare)
+                    || VadsText.containsDigit(bare)
+                    || HOUSE_NUMBER_WORDS.contains(VadsText.foldKey(bare))) {
+                i++;
+                continue;
+            }
+            if (!bare.isEmpty() && Character.isLetter(bare.charAt(0))) letterName = true;
+            i++;
+        }
+        if (!letterName) return false;
+        if (geoKeyword) return true;
+        return !structureOnly;
+    }
+
+    private static boolean isGeoNameKeyword(ComponentType type) {
+        return type == ComponentType.STREET || type == ComponentType.ALLEY || type == ComponentType.LANE
+                || type == ComponentType.HAMLET || type == ComponentType.RESIDENTIAL_GROUP;
+    }
+
+    private static boolean isAddressAnchor(ComponentType type) {
+        return type == ComponentType.HOUSE_NUMBER || type == ComponentType.ALLEY || type == ComponentType.LANE
+                || type == ComponentType.STREET || type == ComponentType.RESIDENTIAL_GROUP
+                || type == ComponentType.HAMLET || type == ComponentType.UNIT || type == ComponentType.BUILDING
+                || type == ComponentType.URBAN_AREA || type == ComponentType.BLOCK || type == ComponentType.TOWER
+                || type == ComponentType.FLOOR || type == ComponentType.ROOM || type == ComponentType.STAIRCASE
+                || type == ComponentType.PLOT || type == ComponentType.VILLA;
+    }
+
+    /**
+     * {@code 20/246 ĐÀ NẴNG}, {@code SỐ 3 PHÚ THỌ}, {@code 124 XÃ ĐÀN}: words right after a bare house number are the
+     * street name even when they spell an administrative unit. Commas in the canonical form are ignored
+     * ({@code Số nhà 124, Xã Đàn}).
+     */
+    private boolean followsBareHouseNumber(Context ctx, int start) {
+        int number = previousNonSeparator(ctx, start);
+        if (number < 0 || !VadsPatterns.isHouseNumberLike(ctx.tokens.get(number).bare())) {
+            return false;
+        }
+        int before = previousNonSeparator(ctx, number);
+        if (before < 0) return true;
         return HOUSE_NUMBER_WORDS.contains(VadsText.foldKey(ctx.tokens.get(before).bare()));
+    }
+
+    /**
+     * {@code Thôn An Lãng Xã Hồng Phúc}, {@code Ngõ Xã Đàn}: {@code Xã} starts the place name, not an admin prefix.
+     */
+    private boolean followsHamletOrAlleyName(Context ctx, int start) {
+        int i = previousNonSeparator(ctx, start);
+        while (i >= 0) {
+            KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, i, ctx.removed);
+            if (hit != null) {
+                ComponentType type = hit.rule().type();
+                return type == ComponentType.HAMLET || type == ComponentType.RESIDENTIAL_GROUP
+                        || type == ComponentType.ALLEY || type == ComponentType.LANE;
+            }
+            String bare = ctx.tokens.get(i).bare();
+            if (bare.isEmpty() || (!Character.isLetter(bare.charAt(0)) && !VadsText.containsDigit(bare))) {
+                return false;
+            }
+            i = previousNonSeparator(ctx, i);
+        }
+        return false;
+    }
+
+    private boolean followsStreetLikeAdminName(Context ctx, int start) {
+        return followsBareHouseNumber(ctx, start) || followsHamletOrAlleyName(ctx, start);
+    }
+
+    /**
+     * Canonical comma form can place a province-named street after earlier area names:
+     * {@code Khu Thủ Đô, Số nhà 10, Ngõ 376, Vĩnh Phúc}, {@code Số nhà 794, Km 4, Đà Nẵng}.
+     * Selected-province tails such as {@code Hà Nội} stay MATCHES_SELECTED and are still removed.
+     */
+    private boolean conflictingProvinceIsStreetCore(Context ctx, int start, int end) {
+        String key = AdminNameKeys.lookupKey(joinWords(ctx, start, end));
+        Classified province = classifyProvinceName(ctx, key);
+        if (province == null || province.status != MentionStatus.CONFLICT) return false;
+        if (followsBareHouseNumber(ctx, start)) return true;
+        int prev = previousNonSeparator(ctx, start);
+        if (prev >= 0 && alleyCodeBeforeProvinceStreet(ctx, 0, prev)) return true;
+        return continuesStreetName(ctx, 0, start);
+    }
+
+    /** {@code Nguyễn Văn Đậu}, {@code Ngõ Dâu}: trailing {@code Đậu}/{@code Dâu} is the last syllable of the name. */
+    private boolean directionalTokenBelongsToName(Context ctx, int index) {
+        int prev = previousNonSeparator(ctx, index);
+        if (prev < 0) return false;
+        KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, prev, ctx.removed);
+        if (hit != null) {
+            ComponentType type = hit.rule().type();
+            if (type == ComponentType.STREET || type == ComponentType.ALLEY || type == ComponentType.LANE
+                    || type == ComponentType.HAMLET || type == ComponentType.RESIDENTIAL_GROUP) {
+                return true;
+            }
+        }
+        String bare = ctx.tokens.get(prev).bare();
+        return !bare.isEmpty() && Character.isLetter(bare.charAt(0));
     }
 
     /** Multi-letter abbreviations such as {@code KĐT}, {@code KCN}, {@code CC}: the following words are their name. */
@@ -382,36 +943,58 @@ public class AdministrativeSuffixSanitizer {
     private boolean isDistrictAfterStreetName(Context ctx, int rangeStart, int bareStart, int bareEnd, Classified c) {
         if (bareEnd - bareStart < 2) return false;
         boolean district = c.level == AdminUnitLevel.DISTRICT
-                && (c.status == MentionStatus.LEGACY || c.status == MentionStatus.MATCHES_SELECTED);
+                && (c.status == MentionStatus.LEGACY || c.status == MentionStatus.MATCHES_SELECTED
+                || c.status == MentionStatus.CONFLICT);
         boolean selectedWard = c.level == AdminUnitLevel.WARD && c.status == MentionStatus.MATCHES_SELECTED;
         if (!district && !selectedWard) return false;
         int k = rangeStart;
         while (k < bareStart && (ctx.removed[k] || ctx.tokens.get(k).separator())) k++;
         if (k >= bareStart) return false;
-        KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, k, ctx.removed);
-        if (hit != null) {
-            ComponentType type = hit.rule().type();
-            if (type != ComponentType.HOUSE_NUMBER && type != ComponentType.ALLEY && type != ComponentType.LANE) {
-                return false;
+        int nameWords = 0;
+        boolean sawHouseNumber = false;
+        while (k < bareStart) {
+            if (ctx.removed[k] || ctx.tokens.get(k).separator()) return false;
+            Token token = ctx.tokens.get(k);
+            // SN is a house-number abbreviation, not an area code like KĐT.
+            if (HOUSE_NUMBER_WORDS.contains(VadsText.foldKey(token.bare()))) {
+                k++;
+                continue;
             }
-            k = hit.end();
-        } else if ("sn".equals(VadsText.foldKey(ctx.tokens.get(k).bare()))) {
+            if (isAreaAbbreviation(token)) return false;
+            KeywordScanner.Hit hit = scanner.longestAt(ctx.tokens, k, ctx.removed);
+            if (hit != null) {
+                ComponentType type = hit.rule().type();
+                if (type != ComponentType.HOUSE_NUMBER && type != ComponentType.ALLEY && type != ComponentType.LANE
+                        && type != ComponentType.STREET) {
+                    return false;
+                }
+                k = hit.end();
+                if (k < bareStart && !ctx.removed[k] && !ctx.tokens.get(k).separator()
+                        && VadsPatterns.isHouseNumberLike(ctx.tokens.get(k).bare())) {
+                    sawHouseNumber = true;
+                    k++;
+                }
+                continue;
+            }
+            if (VadsPatterns.isHouseNumberLike(token.bare())) {
+                sawHouseNumber = true;
+                k++;
+                continue;
+            }
+            String word = token.bare();
+            if (word.isEmpty() || !Character.isLetter(word.charAt(0))) return false;
+            nameWords++;
             k++;
         }
-        if (k >= bareStart || ctx.removed[k] || !VadsPatterns.isHouseNumberLike(ctx.tokens.get(k).bare())) return false;
-        int nameWords = 0;
-        for (k++; k < bareStart; k++) {
-            String word = ctx.tokens.get(k).bare();
-            if (ctx.removed[k] || ctx.tokens.get(k).separator() || word.isEmpty() || !Character.isLetter(word.charAt(0))) {
+        if (!(sawHouseNumber && nameWords >= 1)) return false;
+        // "NGÕ 12 TẢ THANH OAI": Tả is a place prefix, not a finished street before huyện Thanh Oai.
+        if (nameWords == 1) {
+            int only = previousWord(ctx, bareStart);
+            if (only >= rangeStart && PLACE_PREFIXES.contains(VadsText.foldKey(ctx.tokens.get(only).bare()))) {
                 return false;
             }
-            // "CT10B KĐT | ĐẠI THANH": KĐT's name may equal the selected ward — keep it.
-            if (isAreaAbbreviation(ctx.tokens.get(k))) return false;
-            KeywordScanner.Hit inner = scanner.longestAt(ctx.tokens, k, ctx.removed);
-            if (inner != null && inner.rule().type() != ComponentType.STREET) return false;
-            nameWords++;
         }
-        return nameWords >= 1;
+        return true;
     }
 
     private Found matchPrefixedAt(Context ctx, int i) {
@@ -426,18 +1009,20 @@ public class AdministrativeSuffixSanitizer {
 
             Boolean exact = matchPrefixTokens(ctx, i, prefix);
             if (exact == null) continue;
-            if (!prefix.abbreviated() && !exact && followsBareHouseNumber(ctx, i)) continue;
+            if (!prefix.abbreviated() && !exact && followsStreetLikeAdminName(ctx, i)) continue;
             int nameStart = i + prefixLen;
-            int available = wordsFrom(ctx, nameStart);
+            List<Integer> nameWords = adminNameWordIndexes(ctx, nameStart, ctx.tokens.size());
+            int available = nameWords.size();
             for (int len = Math.min(MAX_NAME_TOKENS, available); len >= 1; len--) {
-                String key = AdminNameKeys.lookupKey(join(ctx.tokens, nameStart, nameStart + len));
+                int nameEnd = nameWords.get(len - 1) + 1;
+                String key = AdminNameKeys.lookupKey(joinWords(ctx, nameStart, nameEnd));
                 Classified c = classifyPrefixed(ctx, prefix.level(), key);
-                if (c == null || !trusted(ctx, prefix, exact, key, c, nameStart + len)) continue;
-                return new Found(i, nameStart + len, c);
+                if (c == null || !trusted(ctx, prefix, exact, key, c, nameEnd)) continue;
+                return new Found(i, nameEnd, c);
             }
             if (!prefix.abbreviated() && exact && available >= 1 && available <= MAX_UNKNOWN_NAME_TOKENS
-                    && endsSegment(ctx, nameStart + available) && !followsBareHouseNumber(ctx, i)) {
-                return new Found(i, nameStart + available,
+                    && endsSegment(ctx, nameWords.get(available - 1) + 1) && !followsStreetLikeAdminName(ctx, i)) {
+                return new Found(i, nameWords.get(available - 1) + 1,
                         new Classified(MentionStatus.UNKNOWN, levelOf(prefix.level()), null));
             }
         }
@@ -485,9 +1070,11 @@ public class AdministrativeSuffixSanitizer {
     }
 
     private boolean followedByDistrictName(Context ctx, int start) {
-        int available = wordsFrom(ctx, start);
+        List<Integer> nameWords = adminNameWordIndexes(ctx, start, ctx.tokens.size());
+        int available = nameWords.size();
         for (int len = Math.min(MAX_NAME_TOKENS, available); len >= 1; len--) {
-            String key = AdminNameKeys.lookupKey(join(ctx.tokens, start, start + len));
+            int nameEnd = nameWords.get(len - 1) + 1;
+            String key = AdminNameKeys.lookupKey(joinWords(ctx, start, nameEnd));
             if (key.isEmpty() || VadsText.containsDigit(key)) continue;
             for (AdminNameEntry e : index.find(key)) {
                 if (e.level() == AdminUnitLevel.DISTRICT && e.era() == AdminEra.LEGACY
@@ -659,7 +1246,19 @@ public class AdministrativeSuffixSanitizer {
 
     private boolean isKeywordTail(Context ctx, int i) {
         Token t = ctx.tokens.get(i);
-        return !t.separator() && rules.isKeywordTail(t.form().fold());
+        if (t.separator() || ctx.removed[i]) return false;
+        for (KeywordRule rule : rules.keywords()) {
+            int len = rule.tokens().size();
+            int start = i - len + 1;
+            if (start < 0) continue;
+            if (rule.segmentStartOnly() && !(start == 0 || ctx.tokens.get(start - 1).separator()
+                    || ctx.removed[start - 1])) {
+                continue;
+            }
+            KeywordScanner.Hit hit = scanner.match(rule, ctx.tokens, start, ctx.removed);
+            if (hit != null && hit.end() == i + 1) return true;
+        }
+        return false;
     }
 
     private static int lastWord(Context ctx) {
@@ -671,26 +1270,129 @@ public class AdministrativeSuffixSanitizer {
 
     private static boolean allWords(Context ctx, int start, int end) {
         for (int k = start; k < end; k++) {
-            if (ctx.removed[k] || ctx.tokens.get(k).separator()) return false;
+            if (ctx.removed[k] || isCatalogDash(ctx, k)) continue;
+            if (ctx.tokens.get(k).separator()) return false;
         }
         return true;
     }
 
-    private static int wordsFrom(Context ctx, int start) {
-        int k = start;
-        while (k < ctx.tokens.size() && !ctx.removed[k] && !ctx.tokens.get(k).separator()) k++;
-        return k - start;
-    }
-
     private static boolean endsSegment(Context ctx, int index) {
-        return index >= ctx.tokens.size() || ctx.tokens.get(index).separator();
+        int i = index;
+        while (i < ctx.tokens.size() && (ctx.removed[i] || isCatalogDash(ctx, i))) i++;
+        return i >= ctx.tokens.size() || isAdminBoundary(ctx, i);
     }
 
-    private static String join(List<Token> tokens, int start, int end) {
+    /** {@code Văn Miếu - Quốc Tử Giám}: dash inside a catalog administrative name is not a component boundary. */
+    private boolean[] catalogNameDashes(Context ctx) {
+        boolean[] flags = new boolean[ctx.tokens.size()];
+        for (int i = 0; i < ctx.tokens.size(); i++) {
+            if (!ctx.removed[i] && isDashSep(ctx.tokens.get(i)) && dashJoinsCatalogAdminName(ctx, i)) {
+                flags[i] = true;
+            }
+        }
+        return flags;
+    }
+
+    private boolean dashJoinsCatalogAdminName(Context ctx, int dash) {
+        List<Integer> left = wordsUntilBoundary(ctx, dash - 1, -1);
+        List<Integer> right = wordsUntilBoundary(ctx, dash + 1, 1);
+        if (left.isEmpty() || right.isEmpty()) return false;
+        for (int l = 1; l <= left.size(); l++) {
+            for (int r = 1; r <= right.size(); r++) {
+                String key = AdminNameKeys.lookupKey(joinWordIndexes(ctx, left.subList(left.size() - l, left.size()),
+                        right.subList(0, r)));
+                if (!key.isEmpty() && !index.find(key).isEmpty()) return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<Integer> wordsUntilBoundary(Context ctx, int start, int step) {
+        List<Integer> words = new ArrayList<>();
+        for (int i = start; i >= 0 && i < ctx.tokens.size(); i += step) {
+            if (ctx.removed[i] || isCatalogDash(ctx, i)) continue;
+            if (isAdminBoundary(ctx, i) || ctx.tokens.get(i).separator()) break;
+            words.add(i);
+        }
+        if (step < 0) java.util.Collections.reverse(words);
+        return words;
+    }
+
+    private static List<Integer> adminNameWordIndexes(Context ctx, int start, int end) {
+        List<Integer> words = new ArrayList<>();
+        for (int i = start; i < end && i < ctx.tokens.size(); i++) {
+            if (ctx.removed[i] || isCatalogDash(ctx, i)) continue;
+            if (isAdminBoundary(ctx, i) || ctx.tokens.get(i).separator()) break;
+            words.add(i);
+        }
+        return words;
+    }
+
+    /** Words immediately before {@code end}, stopping at comma / hard separator. */
+    private static List<Integer> trailingAdminWordIndexes(Context ctx, int rangeStart, int end) {
+        List<Integer> words = new ArrayList<>();
+        for (int i = end - 1; i >= rangeStart; i--) {
+            if (ctx.removed[i] || isCatalogDash(ctx, i)) continue;
+            if (isAdminBoundary(ctx, i) || ctx.tokens.get(i).separator()) break;
+            words.add(i);
+        }
+        java.util.Collections.reverse(words);
+        return words;
+    }
+
+    private static boolean rangeContainsCatalogDash(Context ctx, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (isCatalogDash(ctx, i)) return true;
+        }
+        return false;
+    }
+
+    private static int previousWord(Context ctx, int start) {
+        for (int i = start - 1; i >= 0; i--) {
+            if (ctx.removed[i] || isCatalogDash(ctx, i)) continue;
+            return i;
+        }
+        return start - 1;
+    }
+
+    /** Previous content token, skipping commas so canonical {@code Ngõ 75, Vĩnh Phúc} still sees {@code 75}. */
+    private static int previousNonSeparator(Context ctx, int start) {
+        for (int i = start - 1; i >= 0; i--) {
+            if (ctx.removed[i] || isCatalogDash(ctx, i) || ctx.tokens.get(i).separator()) continue;
+            return i;
+        }
+        return -1;
+    }
+
+    private static boolean isCatalogDash(Context ctx, int i) {
+        return ctx.catalogDash != null && i >= 0 && i < ctx.catalogDash.length && ctx.catalogDash[i];
+    }
+
+    private static boolean isAdminBoundary(Context ctx, int i) {
+        if (i < 0 || i >= ctx.tokens.size()) return true;
+        Token token = ctx.tokens.get(i);
+        return token.separator() && !isCatalogDash(ctx, i);
+    }
+
+    private static String joinWords(Context ctx, int start, int end) {
         StringBuilder sb = new StringBuilder();
         for (int k = start; k < end; k++) {
+            if (ctx.tokens.get(k).separator()) continue;
             if (!sb.isEmpty()) sb.append(' ');
-            sb.append(tokens.get(k).bare());
+            sb.append(ctx.tokens.get(k).bare());
+        }
+        return sb.toString();
+    }
+
+    private static String joinWordIndexes(Context ctx, List<Integer> left, List<Integer> right) {
+        StringBuilder sb = new StringBuilder();
+        for (int idx : left) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(ctx.tokens.get(idx).bare());
+        }
+        for (int idx : right) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(ctx.tokens.get(idx).bare());
         }
         return sb.toString();
     }
@@ -712,6 +1414,7 @@ public class AdministrativeSuffixSanitizer {
         final List<RemovedContent> removedContent;
         final List<SideContent> sideContents;
         boolean[] covered;
+        boolean[] catalogDash;
         boolean buildingContext;
 
         Context(PreprocessedText text, List<Token> tokens, SelectedAdministrativeUnit selected, String field,

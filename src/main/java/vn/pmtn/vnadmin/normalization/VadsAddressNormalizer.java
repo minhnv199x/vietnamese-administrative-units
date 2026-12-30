@@ -17,6 +17,7 @@ import vn.pmtn.vnadmin.normalization.parse.VadsAddressSegmenter;
 import vn.pmtn.vnadmin.normalization.parse.VadsComponentRecognizer;
 import vn.pmtn.vnadmin.normalization.rules.VadsRules;
 import vn.pmtn.vnadmin.normalization.text.PreprocessedText;
+import vn.pmtn.vnadmin.normalization.text.SeparatorRewrite;
 import vn.pmtn.vnadmin.normalization.text.Token;
 import vn.pmtn.vnadmin.normalization.text.VadsText;
 import vn.pmtn.vnadmin.normalization.text.VadsTextPreprocessor;
@@ -32,7 +33,7 @@ public class VadsAddressNormalizer {
     public static final String FULL_FIELD = "fullAddress";
 
     private final VadsTextPreprocessor preprocessor = new VadsTextPreprocessor();
-    private final VadsTokenizer tokenizer = new VadsTokenizer();
+    private final VadsTokenizer tokenizer;
     private final AdministrativeSuffixSanitizer sanitizer;
     private final VadsAddressSegmenter segmenter;
     private final VadsComponentRecognizer recognizer;
@@ -43,6 +44,7 @@ public class VadsAddressNormalizer {
     public VadsAddressNormalizer(VadsRules rules, AdministrativeNameIndex index) {
         KeywordScanner scanner = new KeywordScanner(rules);
         this.rules = rules;
+        this.tokenizer = new VadsTokenizer(rules);
         this.sanitizer = new AdministrativeSuffixSanitizer(rules, scanner, index);
         this.segmenter = new VadsAddressSegmenter(rules, scanner);
         this.recognizer = new VadsComponentRecognizer(rules, scanner);
@@ -50,7 +52,9 @@ public class VadsAddressNormalizer {
     }
 
     public NormalizationResult normalize(String detailAddress, String fullAddress, SelectedAdministrativeUnit selected) {
-        SanitizedInput detail = sanitize(detailAddress, selected, DETAIL_FIELD);
+        String detailForParse = SeparatorRewrite.rewriteIfNeeded(detailAddress);
+        String fullForParse = SeparatorRewrite.rewriteIfNeeded(fullAddress);
+        SanitizedInput detail = sanitize(detailForParse, selected, DETAIL_FIELD);
         List<Segment> segments = segmenter.segment(detail.tokens(), detail.removed());
         RecognitionResult recognition = recognizer.recognize(detail.text(), detail.tokens(), segments,
                 selected.provinceCode());
@@ -65,17 +69,21 @@ public class VadsAddressNormalizer {
         for (String note : detail.strippedNotes()) {
             warnings.add(VadsWarning.nonAddress(DETAIL_FIELD, note,
                     "Nội dung trong ngoặc không thuộc cấu trúc địa chỉ chuẩn."));
+            seen.add(VadsText.foldKey(note));
         }
         for (String noise : detail.strippedNoise()) {
             warnings.add(VadsWarning.nonAddress(DETAIL_FIELD, noise,
                     "Chỉ dẫn / từ định hướng không thuộc cấu trúc địa chỉ."));
+            seen.add(VadsText.foldKey(noise));
         }
+        addInstructionRemoved(warnings, seen, DETAIL_FIELD, detail);
         for (SideContent side : detail.sideContents()) {
             warnings.add(nonAddressFromSide(DETAIL_FIELD, side));
+            seen.add(VadsText.foldKey(side.text()));
         }
 
         if (fullAddress != null && !fullAddress.isBlank()) {
-            SanitizedInput full = sanitize(fullAddress, selected, FULL_FIELD);
+            SanitizedInput full = sanitize(fullForParse, selected, FULL_FIELD);
             if (!full.remainingKey().equals(detail.remainingKey())) {
                 warnings.add(VadsWarning.of(WarningCode.FULL_ADDRESS_MISMATCH, FULL_FIELD, null));
             }
@@ -94,6 +102,7 @@ public class VadsAddressNormalizer {
                 warnings.add(VadsWarning.nonAddress(FULL_FIELD, noise,
                         "Chỉ dẫn / từ định hướng không thuộc cấu trúc địa chỉ."));
             }
+            addInstructionRemoved(warnings, seen, FULL_FIELD, full);
             for (SideContent side : full.sideContents()) {
                 if (!seen.add(VadsText.foldKey(side.text()))) continue;
                 warnings.add(nonAddressFromSide(FULL_FIELD, side));
@@ -111,6 +120,9 @@ public class VadsAddressNormalizer {
                 recognition.warnings());
         VadsAddressFormatter.Formatted formatted = formatter.format(enriched, selected);
         VadsAddressFormatter.Formatted partialFormatted = formatter.format(forPartial, selected);
+        if (validation.status() == NormalizationStatus.NORMALIZED) {
+            warnings.replaceAll(w -> isParentheticalNote(w) ? w.withoutBlocking() : w);
+        }
         NormalizationStatus status = StatusEvaluator.evaluate(validation.status(), warnings);
 
         List<String> legacy = new ArrayList<>();
@@ -139,6 +151,22 @@ public class VadsAddressNormalizer {
                 ruleTrace,
                 detail.removedContent(),
                 detail.sideContents());
+    }
+
+    private static void addInstructionRemoved(List<VadsWarning> warnings, Set<String> seen, String field,
+                                              SanitizedInput input) {
+        for (RemovedContent removed : input.removedContent()) {
+            if (!"INSTRUCTION_NOISE_REMOVED".equals(removed.reason())) continue;
+            if (!seen.add(VadsText.foldKey(removed.text()))) continue;
+            warnings.add(VadsWarning.of(WarningCode.INSTRUCTION_NOISE_REMOVED, field, removed.text()));
+        }
+    }
+
+    /** Parenthetical notes may stay as warnings; instruction tails still block NORMALIZED. */
+    private static boolean isParentheticalNote(VadsWarning warning) {
+        if (warning.code() != WarningCode.NON_ADDRESS_CONTENT) return false;
+        String reason = warning.reason();
+        return reason == null || !reason.startsWith("Chỉ dẫn");
     }
 
     private static VadsWarning nonAddressFromSide(String field, SideContent side) {
