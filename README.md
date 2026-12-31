@@ -38,6 +38,8 @@ cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\15_canon
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\16_address_component.sql"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\17_building_compact_autocomplete.sql"
 cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\18_address_compact_autocomplete.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\19_address_component_building.sql"
+cmd /c "`"$mysql`" -u root -p --default-character-set=utf8mb4 $db < sql\20_drop_address_component_vads_type.sql"
 ```
 
 Sinh + import legacy/mapping:

@@ -21,8 +21,7 @@ import vn.pmtn.vnadmin.normalization.text.VadsText;
  * when the same request mentions cluster / tower / block / unit.
  * <p>
  * Match order (same ward): (1) exact normalized alias → (2) core {@code match_key},
- * both filtered by parent context. Identity ignores VADS label role (Toà vs Chung cư)
- * except for ranking which level is parent.
+ * both restricted to the inferred building type and compatible parent context.
  */
 @Service
 public class BuildingLibraryService {
@@ -70,6 +69,9 @@ public class BuildingLibraryService {
             Node n = toNode(c);
             if (n == null) continue;
             if (isOverlongName(c.value())) continue;
+            // Suppress the identity only. Component classification must survive a rejected link.
+            if (n.rank <= RANK_TOWER && c.value() != null
+                    && c.value().matches("(?iu)^số +[0-9]+(?:-[0-9]+)?[a-z]? +.+")) continue;
             nodes.add(n);
         }
         nodes.sort(Comparator.comparingInt((Node n) -> n.rank).thenComparingInt(n -> n.component.inputIndex()));
@@ -78,10 +80,16 @@ public class BuildingLibraryService {
         for (Node n : nodes) {
             Building parent = nearestParent(resolved, n.rank);
             Integer parentId = parent == null ? null : parent.getId();
-            if (n.rank >= RANK_BLOCK && parent == null) {
+            if (parentId != null && !validParent(store, wardCode, n.rank, parentId)) parentId = null;
+            if (n.rank >= RANK_BLOCK && parentId == null) {
                 continue;
             }
-            if (!isUsableMatchKey(n.matchKey, n.rank)) {
+            // Numeric towers are local to an explicit parent, never a ward-wide identity.
+            boolean numberedTower = n.rank == RANK_TOWER && parentId != null
+                    && n.component.value().matches("[1-9][0-9]?")
+                    && ("Toà".equalsIgnoreCase(n.component.label()) || "Tháp".equalsIgnoreCase(n.component.label()))
+                    && "COMPLEX".equals(parent.getBuildingType());
+            if (!numberedTower && !isUsableMatchKey(n.matchKey, n.rank)) {
                 continue;
             }
 
@@ -117,7 +125,7 @@ public class BuildingLibraryService {
     }
 
     private MatchOutcome match(String wardCode, Node n, Integer parentId) {
-        List<Building> rawAlias = store.findByAliasNormalized(wardCode, n.aliasNorm);
+        List<Building> rawAlias = sameType(store.findByAliasNormalized(wardCode, n.aliasNorm), n.buildingType);
         List<Building> aliasHits = filterByParent(rawAlias, parentId, n.rank);
         MatchOutcome aliasOutcome = decide(aliasHits, parentId, n.rank);
         if (aliasOutcome != null) return aliasOutcome;
@@ -125,7 +133,7 @@ public class BuildingLibraryService {
             return MatchOutcome.conflict();
         }
 
-        List<Building> rawKey = store.findByMatchKey(wardCode, n.matchKey);
+        List<Building> rawKey = sameType(store.findByMatchKey(wardCode, n.matchKey), n.buildingType);
         List<Building> keyHits = filterByParent(rawKey, parentId, n.rank);
         if (keyHits.isEmpty()) {
             if (!rawKey.isEmpty() && parentId == null && !picksStrongestWithoutParent(n.rank)) {
@@ -147,6 +155,36 @@ public class BuildingLibraryService {
         Building chosen = chooseHit(hits);
         if (chosen != null) return MatchOutcome.hit(chosen);
         return MatchOutcome.conflict();
+    }
+
+    static List<Building> sameType(List<Building> hits, String type) {
+        return hits.stream().filter(hit -> type.equals(hit.getBuildingType())).toList();
+    }
+
+    static int rankOf(String type) {
+        if (type == null) return -1;
+        return switch (type) {
+            case "PROJECT" -> RANK_URBAN;
+            case "COMPLEX" -> RANK_COMPLEX;
+            case "BUILDING" -> RANK_TOWER;
+            case "BLOCK" -> RANK_BLOCK;
+            case "UNIT_BLOCK" -> RANK_UNIT;
+            default -> -1;
+        };
+    }
+
+    // Strictly decreasing ranks bound traversal even if legacy rows contain cycles.
+    static boolean validParent(BuildingLibraryStore store, String ward, int childRank, Integer id) {
+        if (ward == null || ward.isBlank() || id == null) return false;
+        while (id != null) {
+            Building parent = store.findById(id);
+            if (parent == null || !ward.equals(parent.getWardCode())) return false;
+            int rank = rankOf(parent.getBuildingType());
+            if (rank < 0 || rank >= childRank) return false;
+            childRank = rank;
+            id = parent.getParentBuildingId();
+        }
+        return true;
     }
 
     static boolean picksStrongestWithoutParent(int rank) {
@@ -230,6 +268,23 @@ public class BuildingLibraryService {
                 .orElse(null);
     }
 
+    /** Shared by componentList and address_component. */
+    public static String componentTypeOf(RecognizedComponent component, BuildingAttachment attachment) {
+        String type = buildingTypeOf(component, attachment);
+        if (type != null) return type;
+        return ROLE_BUILDING_ACCESS.equals(DuplicateComponentResolver.semanticRole(component))
+                ? "BUILDING_ACCESS" : component.type().name();
+    }
+
+    /** Prefer the linked entity's type. A missing link must not erase a recognized complex or project. */
+    public static String buildingTypeOf(RecognizedComponent component, BuildingAttachment attachment) {
+        if (attachment != null && attachment.buildingType() != null && !attachment.buildingType().isBlank()) {
+            return attachment.buildingType();
+        }
+        Node node = toNode(component);
+        return node == null ? null : node.buildingType();
+    }
+
     static Node toNode(RecognizedComponent c) {
         if (c == null) return null;
         String role = DuplicateComponentResolver.semanticRole(c);
@@ -256,6 +311,8 @@ public class BuildingLibraryService {
                 }
             }
             case BLOCK -> {
+                // A long description after "khối" must not create a block identity.
+                if (c.value() != null && c.value().trim().split(" +").length >= 4) return null;
                 rank = RANK_BLOCK;
                 buildingType = "BLOCK";
                 matchRole = "block";

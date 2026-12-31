@@ -61,6 +61,38 @@ class AddressNormalizationServiceTest {
     }
 
     @Test
+    void homeCityAndTowerExposeDistinctTypesAndLinkedIds() {
+        givenLangWard();
+        String detail = "P2202 TÒA V1 CHUNG CƯ HOME CITY 177 TRUNG KÍNH";
+        var response = service.normalize(new AddressNormalizeRequest(detail,
+                detail + ", Phường Láng, Thành phố Hà Nội", "00199"));
+        assertThat(response.componentList()).extracting(AddressNormalizeResponse.ComponentItem::type)
+                .containsExactly("UNIT", "BUILDING", "COMPLEX", "HOUSE_NUMBER", "STREET");
+        var tower = response.componentList().get(1);
+        var complex = response.componentList().get(2);
+        assertThat(tower.value()).isEqualTo("V1");
+        assertThat(complex.value()).isEqualTo("Home City");
+        assertThat(complex.buildingId()).isNotNull().isEqualTo(tower.parentBuildingId());
+        assertThat(response.components().get("building")).extracting(ComponentValue::buildingType)
+                .containsExactly("BUILDING", "COMPLEX");
+        assertThat(response.components().get("building")).extracting(ComponentValue::buildingId)
+                .containsExactly(tower.buildingId(), complex.buildingId());
+        assertThat(response.componentList().get(0).buildingId()).isNull();
+    }
+
+    @Test
+    void unlinkedComplexRetainsTypeWithoutInventingIds() {
+        var engine = new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex());
+        String detail = "Chung cư Home City";
+        var response = service.toResponse(engine.normalize(detail, detail, FakeAdministrativeNameIndex.LANG));
+        var item = response.componentList().getFirst();
+        assertThat(item.type()).isEqualTo("COMPLEX");
+        assertThat(item.buildingId()).isNull();
+        assertThat(item.parentBuildingId()).isNull();
+        assertThat(response.components().get("building").getFirst().buildingType()).isEqualTo("COMPLEX");
+    }
+
+    @Test
     void mapsNormalizedResultToV121Contract() {
         givenLangWard();
 

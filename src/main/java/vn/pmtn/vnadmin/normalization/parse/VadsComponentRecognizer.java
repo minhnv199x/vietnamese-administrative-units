@@ -13,6 +13,9 @@ import java.util.stream.Stream;
 import vn.pmtn.vnadmin.normalization.ComponentSource;
 import vn.pmtn.vnadmin.normalization.ComponentValueGate;
 import vn.pmtn.vnadmin.normalization.RecognizedComponent;
+import vn.pmtn.vnadmin.normalization.SideContent;
+import vn.pmtn.vnadmin.normalization.DuplicateComponentResolver;
+import vn.pmtn.vnadmin.normalization.SideContentKind;
 import vn.pmtn.vnadmin.normalization.UnresolvedComponent;
 import vn.pmtn.vnadmin.normalization.VadsWarning;
 import vn.pmtn.vnadmin.normalization.WarningCode;
@@ -70,8 +73,13 @@ public class VadsComponentRecognizer {
 
     public RecognitionResult recognize(PreprocessedText text, List<Token> tokens, List<Segment> segments,
                                        String provinceCode) {
+        return recognize(text, tokens, segments, provinceCode, null);
+    }
+
+    public RecognitionResult recognize(PreprocessedText text, List<Token> tokens, List<Segment> segments,
+                                       String provinceCode, String wardCode) {
         Run run = new Run(text, tokens, !VadsText.hasLowercase(text.text()) && VadsText.hasUppercase(text.text()),
-                provinceCode);
+                provinceCode, wardCode);
         boolean medicalContext = hasMedicalFacilityCue(segments);
 
         Object[] items = new Object[segments.size()];
@@ -138,9 +146,192 @@ public class VadsComponentRecognizer {
         reclassifyHouseNumberBeforeTowerCode(components);
         mergeBuildingCodeLetterTail(run, components, unresolved);
         mergeDashSeparatedStreetNames(run, components);
+        List<SideContent> notes = refineBuildingBoundaries(run, components, unresolved);
+        resolveNumericBuildings(run, components);
         // Promotions may resolve spans that initially emitted COMPONENT_TYPE_UNRESOLVED — drop stale warnings.
         scrubStaleUnresolvedTypeWarnings(run, unresolved);
-        return new RecognitionResult(List.copyOf(components), List.copyOf(unresolved), List.copyOf(run.warnings));
+        return new RecognitionResult(List.copyOf(components), List.copyOf(unresolved), List.copyOf(run.warnings),
+                List.copyOf(notes));
+    }
+
+    private void resolveNumericBuildings(Run run, List<RecognizedComponent> components) {
+        if (hasType(components, ComponentType.HOUSE_NUMBER)) return;
+        boolean hasStreet = hasType(components, ComponentType.STREET);
+        for (int i = 0; i < components.size(); i++) {
+            var c = components.get(i);
+            if (c.type() != ComponentType.BUILDING && c.type() != ComponentType.TOWER
+                    && c.type() != ComponentType.URBAN_AREA) continue;
+            if ("building_access".equals(DuplicateComponentResolver.semanticRole(c))) continue;
+            int start = c.inputIndex();
+            int number = start;
+            while (number < run.tokens.size()
+                    && run.text.rawStart(run.tokens.get(number).start()) < c.rawEnd() - c.rawValue().length()) number++;
+            if (number >= run.tokens.size()) continue;
+            boolean explicit = run.tokens.get(number).bare().equalsIgnoreCase("số");
+            if (explicit) number++;
+            if (!explicit && c.type() == ComponentType.URBAN_AREA) continue;
+            if (number >= run.tokens.size()) continue;
+            // A trailing letter may be a tower code (34T), unless explicitly marked "Số".
+            String token = run.tokens.get(number).text();
+            if (!token.matches(explicit ? "[1-9][0-9]{0,3}[a-zA-Z]?" : "[1-9][0-9]{0,3}")) continue;
+            int end = number + 1;
+            while (end < run.tokens.size() && run.text.rawEnd(run.tokens.get(end).end()) <= c.rawEnd()) end++;
+            if (run.text.rawEnd(run.tokens.get(number).end()) > c.rawEnd()) continue;
+            if (end > number + 1) {
+                if (hasStreet || run.tokens.subList(number, end).stream().anyMatch(Token::separator)) continue;
+                String name = formatName(run, number + 1, end, false);
+                if (!BuildingBoundary.numberedStreet(run.provinceCode, name)) continue;
+                var street = inferredStreet(run, name);
+                components.add(i + 1, component(run, ComponentType.STREET, street.label(), street.value(),
+                        number + 1, end, ComponentSource.CONTEXT_INFERENCE));
+                run.warnings.add(VadsWarning.of(WarningCode.STREET_UNVERIFIED, FIELD, name));
+            } else {
+                if (i + 1 >= components.size()) continue;
+                var next = components.get(i + 1);
+                if (next.inputIndex() != end || !BuildingBoundary.numberedStreet(run.provinceCode, next.value())) continue;
+                if (next.type() == ComponentType.URBAN_AREA && !hasStreet
+                        && next.source() == ComponentSource.CONTEXT_INFERENCE && "".equals(next.label())) {
+                    int streetEnd = end;
+                    while (streetEnd < run.tokens.size() && run.text.rawEnd(run.tokens.get(streetEnd).end()) <= next.rawEnd()) streetEnd++;
+                    if (streetEnd == end) continue;
+                    var street = inferredStreet(run, next.value());
+                    components.set(i + 1, component(run, ComponentType.STREET, street.label(), street.value(),
+                            end, streetEnd, ComponentSource.CONTEXT_INFERENCE));
+                    run.warnings.add(VadsWarning.of(WarningCode.STREET_UNVERIFIED, FIELD, next.raw()));
+                } else if (next.type() != ComponentType.STREET) continue;
+            }
+            components.set(i, component(run, ComponentType.HOUSE_NUMBER, rules.component(ComponentType.HOUSE_NUMBER).label(),
+                    formatHouseNumberValue(run, number, number + 1), explicit ? number - 1 : number,
+                    number, number + 1, ComponentSource.PATTERN));
+            return;
+        }
+    }
+
+    private List<SideContent> refineBuildingBoundaries(Run run, List<RecognizedComponent> components,
+                                                       List<UnresolvedComponent> unresolved) {
+        List<SideContent> notes = new ArrayList<>();
+        boolean hasAddress = hasType(components, ComponentType.HOUSE_NUMBER) || hasType(components, ComponentType.STREET);
+        for (int i = 0; i < components.size(); i++) {
+            RecognizedComponent c = components.get(i);
+            boolean project = c.type() == ComponentType.URBAN_AREA;
+            if (!project && c.type() != ComponentType.BUILDING && c.type() != ComponentType.TOWER) continue;
+            int start = c.inputIndex();
+            int end = start;
+            while (end < run.tokens.size() && run.text.rawEnd(run.tokens.get(end).end()) <= c.rawEnd()) end++;
+            int value = start;
+            while (value < end && run.text.rawStart(run.tokens.get(value).start()) < c.rawEnd() - c.rawValue().length()) {
+                value++;
+            }
+            if (value >= end || run.tokens.subList(value, end).stream().anyMatch(Token::separator)) continue;
+            if (project && c.source() == ComponentSource.CONTEXT_INFERENCE && "".equals(c.label())
+                    && !hasType(components, ComponentType.STREET)
+                    && BuildingBoundary.isStreet(run.provinceCode, c.value())
+                    && BuildingBoundary.hasCompleteDestination(components, start)) {
+                StreetParts street = inferredStreet(run, c.value());
+                components.set(i, component(run, ComponentType.STREET, street.label(), street.value(),
+                        start, end, ComponentSource.CONTEXT_INFERENCE));
+                run.warnings.add(VadsWarning.of(WarningCode.STREET_UNVERIFIED, FIELD, c.raw()));
+                hasAddress = true;
+                continue;
+            }
+            int note = BuildingBoundary.noteIndex(run.tokens, value, end);
+            boolean reference = BuildingBoundary.precededByRelation(run.tokens, start);
+            if (note == value || reference) {
+                if (note == value && BuildingBoundary.operational(run.tokens, note, end)
+                        && BuildingBoundary.hasCompleteDestination(components, start)) {
+                    notes.add(new SideContent(SideContentKind.OPERATIONAL_NOTE, c.raw(), c.rawStart(), c.rawEnd()));
+                    components.remove(i--);
+                    continue;
+                }
+                // A reference point is not the destination. Retain the original span for review.
+                int referenceStart = c.rawStart();
+                if (reference && i > 0 && hasType(components, ComponentType.HOUSE_NUMBER)) {
+                    var previous = components.get(i - 1);
+                    if (previous.type() == ComponentType.STREET) {
+                        var street = trimStreetRelation(run, previous, start);
+                        if (street != previous) {
+                            components.set(i - 1, street);
+                            referenceStart = street.rawEnd();
+                        }
+                    }
+                }
+                components.remove(i);
+                if (BuildingBoundary.hasCompleteDestination(components, start)) {
+                    notes.add(new SideContent(SideContentKind.LANDMARK_RELATION,
+                            run.text.raw().substring(referenceStart, c.rawEnd()), referenceStart, c.rawEnd()));
+                    i--;
+                    continue;
+                }
+                unresolved.add(new UnresolvedComponent(c.raw(), c.rawStart(), c.rawEnd(),
+                        WarningCode.COMPONENT_TYPE_UNRESOLVED, List.of(ComponentType.LANDMARK),
+                        i == 0 ? null : components.get(i - 1).type(), start));
+                run.warnings.add(VadsWarning.of(WarningCode.COMPONENT_TYPE_UNRESOLVED, FIELD, c.raw()));
+                i--;
+                continue;
+            }
+            int limit = note < 0 ? end : note;
+            var reviewed = hasAddress ? null : BuildingBoundary.reviewed(run.wardCode, run.tokens, value, limit);
+            int house = hasAddress ? -1 : BuildingBoundary.houseIndex(run.tokens, value, limit,
+                    run.provinceCode, run.wardCode, !"building_access".equals(DuplicateComponentResolver.semanticRole(c)));
+            boolean codeBeforeBrand = !project && c.type() == ComponentType.BUILDING
+                    && !hasType(components, ComponentType.URBAN_AREA)
+                    && VadsPatterns.isBuildingCodeLike(run.tokens.get(value).bare())
+                    && urbanBrandStart(run.tokens, value, limit) == value + 1
+                    && !"building_access".equals(DuplicateComponentResolver.semanticRole(c))
+                    && !"apartment_complex".equals(DuplicateComponentResolver.semanticRole(c));
+            if (reviewed == null && house < 0 && note < 0 && !codeBeforeBrand) continue;
+            int nameEnd = reviewed != null ? value + reviewed.nameTokens() : (house >= 0 ? house : limit);
+            if (reviewed != null) house = reviewed.numbered() ? nameEnd : -1;
+            boolean splitAddress = reviewed != null || house >= 0;
+            String name = formatName(run, value, nameEnd, false).replaceFirst("[.\\s–—-]+$", "");
+            if (name.isEmpty()) continue;
+            int brand = urbanBrandStart(run.tokens, value, nameEnd);
+            boolean separateBrand = brand == value + 1 && VadsPatterns.isBuildingCodeLike(run.tokens.get(value).bare())
+                    && !hasType(components, ComponentType.URBAN_AREA);
+            if (separateBrand) name = formatName(run, value, brand, false);
+            var building = component(run, c.type(), c.label(), name, start, value,
+                    separateBrand ? brand : nameEnd, c.source());
+            if (splitAddress && ComponentValueGate.inspect(building, rules).isPresent()) continue;
+            components.set(i, building);
+            if (separateBrand) {
+                components.add(++i, component(run, ComponentType.URBAN_AREA, "",
+                        formatUrbanBrandName(run, brand, nameEnd), brand, nameEnd, ComponentSource.CONTEXT_INFERENCE));
+            }
+            if (note > value) {
+                int offset = run.text.rawStart(run.tokens.get(note).start());
+                SideContentKind kind = BuildingBoundary.operational(run.tokens, note, end)
+                        ? SideContentKind.OPERATIONAL_NOTE : SideContentKind.LANDMARK_RELATION;
+                notes.add(new SideContent(kind, run.text.raw().substring(offset, c.rawEnd()), offset, c.rawEnd()));
+                end = note;
+            }
+            if (!splitAddress) continue;
+            int streetStart = nameEnd;
+            if (house >= 0) {
+                streetStart = house + 1;
+                components.add(++i, component(run, ComponentType.HOUSE_NUMBER,
+                        rules.component(ComponentType.HOUSE_NUMBER).label(), formatHouseNumberValue(run, house, streetStart),
+                        house, streetStart, ComponentSource.PATTERN));
+            }
+            StreetParts street = inferredStreet(run, formatName(run, streetStart, end, false).replaceFirst("[–—-]+$", ""));
+            components.add(++i, component(run, ComponentType.STREET, street.label(), street.value(),
+                    streetStart, end, ComponentSource.CONTEXT_INFERENCE));
+            run.warnings.add(VadsWarning.of(WarningCode.STREET_UNVERIFIED, FIELD, slice(run, streetStart, end)));
+            hasAddress = true;
+        }
+        return notes;
+    }
+
+    private RecognizedComponent trimStreetRelation(Run run, RecognizedComponent street, int start) {
+        if (street.rawEnd() != run.text.rawEnd(run.tokens.get(start - 1).end())) return street;
+        int cue = start - (run.tokens.get(start - 1).bare().matches("(?iu)diện|sau") ? 2 : 1);
+        int value = street.inputIndex();
+        int valueOffset = street.rawEnd() - street.rawValue().length();
+        while (value < cue && run.text.rawStart(run.tokens.get(value).start()) < valueOffset) value++;
+        if (value >= cue) return street;
+        String name = formatName(run, value, cue, false);
+        if (!VadsText.foldKey(street.value()).equals(VadsText.foldKey(name + " " + slice(run, cue, start)))) return street;
+        return component(run, ComponentType.STREET, street.label(), name, street.inputIndex(), value, cue,
+                street.source());
     }
 
     /**
@@ -1345,9 +1536,11 @@ public class VadsComponentRecognizer {
         final List<Token> tokens;
         final boolean allCaps;
         final String provinceCode;
+        final String wardCode;
         final List<VadsWarning> warnings = new ArrayList<>();
 
-        Run(PreprocessedText text, List<Token> tokens, boolean allCaps, String provinceCode) {
+        Run(PreprocessedText text, List<Token> tokens, boolean allCaps, String provinceCode, String wardCode) {
+            this.wardCode = wardCode;
             this.text = text;
             this.tokens = tokens;
             this.allCaps = allCaps;

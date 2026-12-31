@@ -1,1883 +1,1510 @@
-# TECHNICAL DESIGN SPECIFICATION (TDS)
-
-# ADDRESS GEOCODING ENGINE
+# Technical Design Specification (TDS)
+# Geocoding Engine
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Document ID | TDS-ADDRESS-GEOCODING-001 |
-| Version | 1.0 |
-| Status | Proposed |
-| Module | Address Service |
-| Component | Geocoding Engine |
-| Data Providers | OSM, Overture Maps |
-| Integration | Address Normalization Service |
-| Primary Language | Vietnamese |
-| Architecture | Provider-independent, rule-based first |
+| Tài liệu | Technical Design Specification – Geocoding Engine |
+| Phiên bản | 2.4 |
+| Trạng thái | Proposed — cần đối chiếu API tìm kiếm thực tế theo mục 6.2 trước khi nghiệm thu |
+| Module | Geocoding Engine |
+| API chính | `POST /api/v1/geocoding/resolve` |
+| Input | Snapshot kết quả `POST /api/v1/addresses/normalize` (`VADS-1.2.1`) |
+| Search Data Sources | OpenStreetMap (OSM), Overture — qua một API tìm kiếm nội bộ |
+| Search Infrastructure | `GET /api/map/geo/address-search` |
+| GIS nội bộ | `gis_wards` / `gis_provinces` trong `vietnamese_administrative_units` |
+| AI Integration | Phase 1 không gọi LLM; chừa sẵn chỗ cho Phase 2 |
+| Dịch vụ đặt API | Cùng service VADS (`vietnamese_administrative_units`, cổng 8080) |
+| Ràng buộc | Không sửa code, contract hay pipeline chuẩn hoá địa chỉ |
 
 ---
 
-# 1. TỔNG QUAN
+# 0. Quyết định đã chốt
 
-## 1.1. Mục tiêu
+Geocoding Engine đứng sau chuẩn hoá. Engine tìm theo đối tượng địa lý, đánh giá candidate, fallback theo cấp độ, gán nhãn precision thực tế, và không bịa toạ độ.
 
-Xây dựng Geocoding Engine có khả năng tự động xác định vị trí địa lý (Latitude, Longitude) tương ứng với địa chỉ đầu vào đã được chuẩn hóa.
+## 0.1. Nguyên tắc đã chốt
 
-Hệ thống phải thực hiện được:
+1. Request geocoding nhận snapshot kết quả `VADS-1.2.1`.
+2. Chỉ gọi `GET /api/map/geo/address-search`. Không truyền `province` và `commune`. Giới hạn kết quả bằng `bbox`.
+3. Query tìm kiếm không chứa tên xã/tỉnh.
+4. Địa chỉ có toà/công trình thì primary target là toà. Query bỏ căn hộ, phòng, tầng. Ghim được toà là đạt mục tiêu, `precision = BUILDING`.
+5. Dùng bbox và tâm bbox để giới hạn và ưu tiên kết quả gần xã. Điểm ghim WARD phải nằm trong polygon xã.
+6. Candidate ngoài biên xã bị loại. Biên lấy từ GIS nội bộ / `gis_wards.geom`.
+7. VADS `UNRESOLVED` vẫn geocode theo `partialNormalized`. Không còn thành phần thì fallback WARD.
+8. Geocoding Engine chỉ dùng contract Address Search API, không gọi Photon/Overture trực tiếp.
+9. Phase 1 chọn candidate bằng rule-based và scoring. LLM chừa sẵn cho Phase 2, không được tạo candidate hay toạ độ.
+10. Precision: `ALLEY` cao hơn `STREET`.
 
-1. Tiếp nhận kết quả chuẩn hóa địa chỉ từ Address Normalization Service.
-2. Phân tích cấu trúc và xác định đối tượng địa lý cần định vị.
-3. Tự động xây dựng kế hoạch tìm kiếm phù hợp.
-4. Tìm kiếm dữ liệu từ nhiều nguồn địa lý như OSM và Overture.
-5. Phân tích, đối chiếu và xếp hạng các kết quả tìm kiếm.
-6. Tự động lựa chọn kết quả phù hợp nhất theo các quy tắc chấp nhận.
-7. Thực hiện fallback khi không tìm được vị trí ở cấp độ chính xác mong muốn.
-8. Trả về tọa độ kèm mức độ chính xác, độ tin cậy, nguồn dữ liệu và thông tin giải thích.
+## 0.2. Quyết định vận hành đã chốt
 
-## 1.2. Phạm vi
-
-### Trong phạm vi
-
-- Address Interpretation.
-- Search Strategy Planning.
-- Search Query Generation.
-- OSM Provider Integration.
-- Overture Provider Integration.
-- Candidate Normalization.
-- Candidate Deduplication.
-- Candidate Matching & Ranking.
-- Acceptance & Fallback.
-- Geocoding Result Management.
-- Search Cache.
-- Geocoding History.
-- Manual Review Support (thiết kế dữ liệu và API).
-
-### Ngoài phạm vi phiên bản đầu
-
-- Tự động xây dựng hoặc cập nhật dữ liệu bản đồ OSM.
-- Tự xây dựng một hệ thống bản đồ nền.
-- Điều hướng đường đi (Routing).
-- Định vị GPS thiết bị.
-- Xác định tọa độ chính xác của từng căn hộ/phòng nếu nguồn dữ liệu không cung cấp.
-- Huấn luyện mô hình AI riêng.
-- Tự động sửa dữ liệu địa chỉ gốc.
-
-## 1.3. Nguyên tắc thiết kế
-
-**P1. Tách biệt Normalization và Geocoding**
-
-Normalization chịu trách nhiệm hiểu và chuẩn hóa địa chỉ. Geocoding chịu trách nhiệm tìm đối tượng địa lý và xác định vị trí.
-
-**P2. Không tìm kiếm bằng nguyên chuỗi địa chỉ một cách máy móc**
-
-Search Planner phải dựa trên loại địa chỉ, các thành phần đã nhận diện và đối tượng cần định vị.
-
-**P3. Provider-independent**
-
-Không để logic nghiệp vụ phụ thuộc vào cấu trúc response riêng của OSM hoặc Overture.
-
-**P4. Không mặc định kết quả đầu tiên là kết quả đúng**
-
-Tất cả candidate phải qua matching và acceptance.
-
-**P5. Phân biệt Precision và Confidence**
-
-Độ chính xác cấp vị trí và độ tin cậy khi lựa chọn vị trí là hai thuộc tính độc lập.
-
-**P6. Có khả năng giải thích**
-
-Mỗi kết quả được chọn phải lưu được lý do lựa chọn và quá trình tìm kiếm.
-
-**P7. Không tự suy diễn tọa độ**
-
-Nếu không đủ dữ liệu và bằng chứng, hệ thống phải trả về UNRESOLVED.
-
-**P8. Tái sử dụng dữ liệu đã xác nhận**
-
-Các công trình, khu đô thị và địa điểm đã được xác nhận phải có khả năng tái sử dụng cho những địa chỉ khác.
-
----
-
-# 2. KIẾN TRÚC TỔNG THỂ
-
-## 2.1. Architecture Overview
-
-```text
-              INPUT
-                |
-                v
-    Address Normalization Response
-                |
-                v
-       Geocoding Orchestrator
-                |
-                v
-       Address Interpretation
-                |
-                v
-        Search Strategy Planner
-                |
-                v
-          Search Plan
-                |
-                v
-        Candidate Retrieval
-                |
-         +------+------+
-         |             |
-         v             v
-     OSM Adapter   Overture Adapter
-         |             |
-         +------+------+
-                |
-                v
-      Candidate Normalization
-                |
-                v
-      Candidate Deduplication
-                |
-                v
-        Candidate Matching
-                |
-        +-------+--------+
-        |       |        |
-        v       v        v
-       Name   Spatial   Semantic
-      Match   Match     Match
-        |       |        |
-        +-------+--------+
-                |
-                v
-        Candidate Ranking
-                |
-                v
-       Acceptance Controller
-                |
-        +-------+--------+
-        |       |        |
-        v       v        v
-      ACCEPT FALLBACK  REJECT
-        |       |        |
-        |       v        |
-        |   Search Plan  |
-        |   tiếp theo    |
-        |                |
-        +-------+--------+
-                |
-                v
-         Geocoding Result
-                |
-                v
-         Persistence / Cache
-```
-
-## 2.2. Các thành phần
-
-| Component | Trách nhiệm |
+| ID | Quyết định |
 |---|---|
-| Geocoding Orchestrator | Điều phối toàn bộ quy trình |
-| Address Interpreter | Phân tích địa chỉ, xác định target |
-| Search Strategy Planner | Sinh kế hoạch và truy vấn tìm kiếm |
-| Candidate Retriever | Điều phối tìm kiếm các provider |
-| OSM Adapter | Tích hợp dữ liệu OpenStreetMap |
-| Overture Adapter | Tích hợp dữ liệu Overture |
-| Candidate Normalizer | Chuẩn hóa cấu trúc candidate |
-| Candidate Deduplicator | Phát hiện candidate trùng lặp |
-| Candidate Matcher | Đối chiếu địa chỉ và candidate |
-| Scoring Engine | Tính điểm phù hợp |
-| Acceptance Controller | Quyết định chấp nhận hoặc fallback |
-| Precision Classifier | Phân loại cấp độ chính xác |
-| Location Repository | Lưu trữ vị trí đã xác nhận |
-| Search Cache | Tái sử dụng kết quả tìm kiếm |
-| Geocoding History | Lưu lịch sử xử lý |
-
-## 2.3. Thứ tự ưu tiên nguồn vị trí
-
-Trước khi thực hiện tìm kiếm bên ngoài, hệ thống phải kiểm tra vị trí đã có trong dữ liệu đầu vào.
-
-Thứ tự đề xuất:
-
-1. Verified Location từ Normalization Response.
-2. Verified Location đã lưu trong Location Repository.
-3. Location Cache đã được xác nhận.
-4. External Provider: OSM và Overture.
-5. Fallback theo cấp độ địa chỉ.
-
-Đây là một yêu cầu quan trọng.
-
-Ví dụ Normalization Response có:
-
-```json
-{
-  "buildingId": 1103,
-  "buildingStatus": "VERIFIED",
-  "locationStatus": "VERIFIED",
-  "locationSource": "GGMAP",
-  "latitude": 21.0030112,
-  "longitude": 105.7320374
-}
-```
-
-Nếu thông tin này hợp lệ và đáp ứng chính sách nguồn dữ liệu, Geocoding Engine có thể sử dụng ngay vị trí đã được xác minh, thay vì tìm kiếm lại Gemek 2 trên OSM/Overture.
-
-Cần lưu nguồn gốc vị trí thực tế, không được ghi nhận một tọa độ GGMAP thành tọa độ OSM.
+| Q1 | API geocoding đặt trong `vietnamese_administrative_units`, cùng service VADS |
+| Q2 | Chỉ dùng `GET /api/map/geo/address-search`. Không truyền `province` và `commune`. Giới hạn kết quả bằng `bbox` |
+| Q3 | Chỉ ghim tâm bbox khi nằm trong xã. Nếu không, dùng điểm đại diện đã kiểm tra theo mục 10.3. |
+| Q4 | Khi cần biên xã: dùng GIS nội bộ / `gis_wards.geom` |
+| Q5 | Xã thiếu GIS thì fallback PROVINCE |
+| Q6 | VADS `UNRESOLVED` vẫn geocode theo `partialNormalized`; không còn thành phần thì fallback WARD |
+| Q7 | Geocoding Engine không ghi thư viện địa chỉ/toà. Việc đó thuộc Appointment Service, làm sau |
+| Q8 | Không có luồng người xác nhận pin. Kết quả chỉ để ghim bản đồ khối quản trị |
+| Q9 | Phase 1 chưa gọi LLM; thiết kế sẵn interface để Phase 2 gắn vào |
+| Q10 | Cơ sở như `Bệnh viện Bạch Mai` dùng precision `ORGANIZATION`, hành vi ghim giống BUILDING |
+| Q11 | Có số nhà nhưng nguồn không có số nhà thì được ghim STREET, `isFallback = true` |
+| Q12 | Timeout tổng phía Appointment Service: 60 giây |
+| R1 | Không chỉnh sửa, không tác động code phần chuẩn hoá địa chỉ |
 
 ---
 
-# 3. ADDRESS INTERPRETATION
+# 1. Tổng quan
 
-## 3.1. Input Contract
+## 1.1. Bối cảnh
 
-Geocoding Engine tiếp nhận response từ Normalization Service.
+Hệ thống đã có Address Normalization Service:
 
-Ví dụ:
+`POST /api/v1/addresses/normalize`
 
-```json
-{
-  "rawDetailAddress": "2515A, Toà Gemek2",
-  "rawFullAddress": "2515A, Toà Gemek2, Xã An Khánh, Thành phố Hà Nội",
-  "wardCode": "09877",
-  "status": "NORMALIZED",
-  "normalizedDetailAddress": "Căn hộ 2515A, Toà Gemek2",
-  "normalizedFullAddress": "Căn hộ 2515A, Toà Gemek2, Xã An Khánh, Thành phố Hà Nội",
-  "components": {},
-  "selectedLocation": {},
-  "administrative": {},
-  "normalizationVersion": "VADS-1.2.1"
-}
-```
+API này chuẩn hoá địa chỉ theo VADS, tách thành phần, cấp `addressId` / `buildingId`, trả bbox xã. API này **không geocode**. Lat/long trên `selectedLocation.address` hoặc `selectedLocation.address.building` chỉ xuất hiện khi thư viện đã có toạ độ `VERIFIED`. Hiện phần lớn bản ghi toà/địa chỉ đang `locationStatus = EMPTY`.
 
-Lưu ý: Ví dụ trên lược bỏ các thành phần không cần thiết trong phần minh họa. Khi triển khai, phải sử dụng dữ liệu thực tế trong response.
+Vì vậy cần Geocoding Engine:
 
-## 3.2. Target Classification
+- Nhận snapshot kết quả chuẩn hoá.
+- Xác định đối tượng địa lý cần tìm.
+- Sinh Search Plan theo ngữ cảnh.
+- Gọi Address Search API nội bộ.
+- Chọn candidate phù hợp.
+- Fallback khi không tìm được cấp chính xác cao.
+- Trả lat/long kèm nhãn precision.
 
-Hệ thống phải xác định đối tượng chính cần tìm kiếm.
+## 1.2. Mục tiêu
 
-Các loại target:
-
-| Target Type | Mô tả |
-|---|---|
-| BUILDING | Tòa nhà, chung cư, công trình |
-| URBAN_AREA | Khu đô thị, khu dân cư |
-| INDUSTRIAL_ZONE | Khu công nghiệp |
-| EXACT_ADDRESS | Địa chỉ/số nhà cụ thể |
-| ALLEY | Ngõ, ngách, hẻm |
-| STREET | Đường phố |
-| SUB_AREA | Thôn, xóm, khu vực nhỏ |
-| WARD | Phường, xã |
-
-Có thể tuỳ chỉnh theo các đối tượng khi thực hiện NORMALIZED
-
-### Quy tắc phân loại
-
-1. Nếu có BUILDING đã nhận diện và có thông tin đối tượng hợp lệ, ưu tiên BUILDING.
-2. Nếu không có BUILDING nhưng có URBAN_AREA hoặc INDUSTRIAL_ZONE, xác định đối tượng tương ứng.
-3. Nếu có HOUSE_NUMBER và STREET, xác định EXACT_ADDRESS.
-4. Nếu có ALLEY, xác định ALLEY.
-5. Nếu có STREET, xác định STREET.
-6. Nếu không có các đối tượng trên, xác định SUB_AREA.
-7. Cuối cùng mới sử dụng WARD.
-
-Thứ tự trên là quy tắc ưu tiên xác định target ban đầu, không phải quy tắc cứng cho mọi trường hợp.
-
-Nếu địa chỉ có nhiều đối tượng có thể định vị, hệ thống cần chọn đối tượng đại diện theo ngữ nghĩa và mục đích địa chỉ.
-
-Mục tiêu cao nhất là gắn được vị trí gần nhất cho địa chỉ đầu vào.
-
-## 3.3. Interpretation Output
-
-```json
-{
-  "addressType": "BUILDING_ADDRESS",
-  "target": {
-    "type": "BUILDING",
-    "name": "Gemek2",
-    "normalizedName": "Gemek 2",
-    "aliases": [
-      "Gemek 2",
-      "Chung cư Gemek 2",
-      "Tòa nhà Gemek 2"
-    ]
-  },
-  "context": {
-    "unit": "2515A",
-    "ward": "Xã An Khánh",
-    "wardCode": "09877",
-    "province": "Thành phố Hà Nội"
-  },
-  "precisionPolicy": {
-    "targetPrecision": "BUILDING",
-    "allowFallback": true,
-    "fallbackOrder": [
-      "URBAN_AREA",
-      "STREET",
-      "SUB_AREA",
-      "WARD",
-      "PROVINCE"
-    ]
-  }
-}
-```
-
-Không được đưa UNIT vào target tìm kiếm khi mục tiêu là BUILDING, trừ trường hợp provider hỗ trợ tìm kiếm địa chỉ cấp căn hộ.
-
-## 3.4. Precision Classification
-
-Các giá trị chuẩn:
-
-| Precision | Ý nghĩa |
-|---|---|
-| EXACT_ADDRESS | Số nhà/địa chỉ cụ thể |
-| BUILDING | Tòa nhà/công trình |
-| ALLEY | Ngõ/ngách/hẻm |
-| STREET | Đường phố |
-| URBAN_AREA | Khu đô thị/khu dân cư |
-| SUB_AREA | Thôn/xóm/khu vực |
-| WARD | Phường/xã |
-| UNKNOWN | Không xác định |
-
-Không sử dụng thứ tự enum để so sánh độ chính xác một cách máy móc.
-
-Precision của kết quả phải phản ánh đối tượng địa lý thực tế được chọn, không phải độ chi tiết của chuỗi địa chỉ đầu vào.
-
----
-
-# 4. SEARCH STRATEGY PLANNER
-
-## 4.1. Mục tiêu
-
-Search Strategy Planner chịu trách nhiệm sinh ra danh sách truy vấn có thứ tự ưu tiên.
-
-Không thực hiện tìm kiếm trực tiếp tại module này.
-
-## 4.2. Search Plan Schema
-
-```json
-{
-  "planId": "SP-001",
-  "targetType": "BUILDING",
-  "targetName": "Gemek 2",
-  "queries": [
-    {
-      "queryId": "Q1",
-      "text": "Gemek 2",
-      "strategy": "PRIMARY_NAME",
-      "targetType": "BUILDING",
-      "priority": 1,
-      "providers": [
-        "OSM",
-        "OVERTURE"
-      ],
-      "required": true
-    },
-    {
-      "queryId": "Q2",
-      "text": "Chung cư Gemek 2",
-      "strategy": "TYPE_ENRICHMENT",
-      "targetType": "BUILDING",
-      "priority": 2,
-      "providers": [
-        "OSM",
-        "OVERTURE"
-      ],
-      "required": false
-    },
-    {
-      "queryId": "Q3",
-      "text": "Gemek 2, An Khánh, Hà Nội",
-      "strategy": "ADMIN_CONTEXT",
-      "targetType": "BUILDING",
-      "priority": 3,
-      "providers": [
-        "OSM",
-        "OVERTURE"
-      ],
-      "required": false
-    }
-  ]
-}
-```
-
-## 4.3. Search Strategy Templates
-
-### BUILDING
-
-1. Primary name.
-2. Name + building type.
-3. Name + ward/province.
-4. Known aliases.
-5. Alternative spelling.
-
-### URBAN_AREA
-
-1. Urban area name.
-2. Name + urban area type.
-3. Name + ward/province.
-4. Known aliases.
-
-### INDUSTRIAL_ZONE
-
-1. Industrial zone name.
-2. Name + industrial park.
-3. Name + administrative context.
-4. Known aliases.
-
-### EXACT_ADDRESS
-
-1. House number + street + administrative context.
-2. House number + street.
-3. House number + alley + street.
-4. Street + administrative context.
-5. Street.
-
-### ALLEY
-
-1. Alley + street + administrative context.
-2. Alley + street.
-3. Street + administrative context.
-4. Street.
-
-### STREET
-
-1. Street + ward/province.
-2. Street.
-3. Alternative street name.
-
-### SUB_AREA
-
-1. Sub-area name + ward.
-2. Sub-area name + province.
-3. Sub-area name.
-
-### WARD
-
-1. Ward name + province.
-2. Ward code lookup in internal administrative master data.
-
-## 4.4. Query Generation Rules
-
-- Loại bỏ UNIT khỏi truy vấn BUILDING nếu không có khả năng tìm đến cấp căn hộ.
-- Không lặp lại các query có cùng nội dung sau chuẩn hóa.
-- Không tự ý bỏ số thứ tự của tên công trình nếu có thể làm thay đổi thực thể.
-- Ưu tiên tên chuẩn và alias đã được xác nhận.
-- Chỉ mở rộng query khi truy vấn trước chưa có kết quả đủ điều kiện.
-- Mỗi query phải ghi nhận strategy để phục vụ phân tích hiệu quả.
-
-## 4.5. Search Execution Policy
-
-Search Planner tạo toàn bộ kế hoạch, nhưng Orchestrator thực thi theo từng nhóm ưu tiên.
-
-Ví dụ:
-
-```text
-Q1: Gemek 2
-    |
-    v
-Retrieve Candidates
-    |
-    v
-Matching
-    |
-    +---- Accepted --> STOP
-    |
-    +---- Not Accepted
-              |
-              v
-Q2: Chung cư Gemek 2
-              |
-              v
-          Matching
-              |
-              +---- Accepted --> STOP
-              |
-              +---- Not Accepted
-                        |
-                        v
-                  Q3: Admin Context
-```
-
-Các query cùng một nhóm có thể chạy song song. Không chạy đồng thời tất cả fallback khi đã có kết quả đủ điều kiện.
-
----
-
-# 5. CANDIDATE RETRIEVAL
-
-## 5.1. Provider Abstraction
-
-Xây dựng interface chung:
-
-```java
-public interface GeocodingProvider {
-
-    String getProviderName();
-
-    List<GeocodingCandidate> search(
-        GeocodingSearchRequest request
-    );
-
-    boolean supports(
-        GeocodingTargetType targetType
-    );
-}
-```
-
-Các implementation:
-
-```text
-GeocodingProvider
-    |
-    +-- OsmGeocodingProvider
-    |
-    +-- OvertureGeocodingProvider
-```
-
-Provider phải chịu trách nhiệm:
-
-- Chuyển đổi Search Request thành truy vấn riêng.
-- Gọi API hoặc truy vấn dataset.
-- Chuẩn hóa response về candidate.
-- Xử lý lỗi provider.
-- Áp dụng timeout và retry.
-- Ghi nhận metadata nguồn dữ liệu.
-
-Không đặt logic lựa chọn candidate trong provider.
-
-### 5.2. OSM Adapter
-
-OSM Adapter chịu trách nhiệm khai thác dữ liệu OpenStreetMap thông qua Photon được triển khai và vận hành trên hạ tầng nội bộ.
-
-**Nguồn khai thác:**
-
-**1. Photon – Primary Geocoding Engine**
-
-Photon được self-host và sử dụng làm công cụ tìm kiếm chính trên dữ liệu OpenStreetMap.
-
-Các chức năng khai thác:
-
-- Tìm kiếm địa điểm, công trình, tòa nhà và địa chỉ theo từ khóa.
-- Hỗ trợ tìm kiếm gần đúng, xử lý sai khác chính tả và autocomplete.
-- Hỗ trợ tìm kiếm có giới hạn theo khu vực địa lý.
-- Hỗ trợ reverse geocoding.
-- Trả về danh sách candidate kèm thông tin phân loại, địa chỉ và tọa độ.
-
-**2. OSM Raw Data – Supplementary Data Source**
-
-Khi cần khai thác thông tin chi tiết hơn ngoài dữ liệu Photon trả về, hệ thống có thể truy vấn dữ liệu OSM đã được lưu trữ và lập chỉ mục nội bộ.
-
-Các dữ liệu bổ sung có thể bao gồm:
-
-- OSM Nodes, Ways, Relations.
-- Các tags mô tả đối tượng.
-- Geometry: Point, LineString, Polygon, MultiPolygon.
-- Quan hệ giữa các đối tượng địa lý.
-- Thông tin địa chỉ và phân cấp hành chính.
-
-Việc truy vấn dữ liệu bổ sung phải thông qua adapter hoặc repository riêng, không phụ thuộc trực tiếp vào cấu trúc lưu trữ nội bộ của Photon.
-
-**Các thuộc tính cần khai thác khi có:**
-
-- `osm_type`, `osm_id`: định danh đối tượng OSM.
-- `name`, `name:vi`, `alt_name`, `official_name`: tên và tên thay thế.
-- `type`, `osm_key`, `osm_value`, `category`: phân loại đối tượng.
-- `street`, `housenumber`, `postcode`: thông tin địa chỉ.
-- `city`, `district`, `state`, `country`: thông tin hành chính.
-- `geometry`, `coordinates`: hình học và tọa độ.
-- `extent`: phạm vi không gian của đối tượng, nếu có.
-- Các OSM tags bổ sung liên quan đến loại đối tượng.
-
-**Nguyên tắc triển khai:**
-
-- Photon là nguồn tìm kiếm candidate chính.
-- Dữ liệu OSM nội bộ được sử dụng để bổ sung thông tin và xác minh candidate khi cần.
-- Không phụ thuộc vào public Nominatim hoặc public Overpass API.
-- Không truy cập trực tiếp database/index nội bộ của Photon từ Geocoding Engine.
-- Lưu trữ nguồn dữ liệu, phiên bản dữ liệu và định danh đối tượng để đảm bảo khả năng truy vết.
-
-## 5.3. Overture Adapter
-
-Overture Adapter chịu trách nhiệm khai thác dữ liệu địa lý từ Overture Maps Foundation thông qua bộ dữ liệu Overture được tải về, lưu trữ và lập chỉ mục trên hạ tầng nội bộ.
-
-Khác với Photon, Overture không phải là một geocoding API có sẵn. Geocoding Engine cần sử dụng lớp truy vấn dữ liệu nội bộ để tìm kiếm, lọc và trích xuất các đối tượng địa lý phù hợp.
-
-### Các nguồn dữ liệu khai thác
-
-**1. Places**
-
-Khai thác dữ liệu địa điểm và cơ sở kinh doanh:
-
-- Tên địa điểm, tên thay thế và thông tin định danh.
-- Phân loại địa điểm (category).
-- Địa chỉ và thông tin hành chính.
-- Tọa độ và geometry.
-- Các thuộc tính bổ sung mô tả địa điểm.
-
-Phù hợp để tìm kiếm công trình, khu đô thị, địa điểm công cộng, cơ sở kinh doanh và các địa điểm có tên riêng.
-
-**2. Buildings**
-
-Khai thác dữ liệu công trình và tòa nhà:
-
-- Định danh đối tượng (`id`).
-- Geometry của công trình.
-- Các thuộc tính phân loại công trình.
-- Tên hoặc thông tin mô tả nếu có.
-- Các thuộc tính liên quan đến chiều cao, số tầng hoặc đặc điểm công trình nếu dataset cung cấp.
-
-Đây là nguồn dữ liệu quan trọng để xác định vị trí tòa nhà, chung cư và công trình khi địa chỉ đầu vào có thông tin tên tòa nhà.
-
-**3. Addresses**
-
-Khai thác dữ liệu địa chỉ:
-
-- Số nhà và thông tin địa chỉ.
-- Tên đường.
-- Các thành phần địa chỉ liên quan.
-- Tọa độ hoặc geometry của địa chỉ.
-- Định danh đối tượng và thông tin nguồn.
-
-Đây là nguồn ưu tiên khi cần tìm kiếm vị trí địa chỉ cụ thể, đặc biệt đối với trường hợp có số nhà và tên đường.
-
-**4. Divisions**
-
-Khai thác dữ liệu phân cấp hành chính và các đơn vị địa lý:
-
-- Tên đơn vị hành chính.
-- Các tên thay thế.
-- Loại đơn vị địa lý.
-- Geometry và phạm vi không gian.
-- Quan hệ phân cấp giữa các đơn vị.
-
-Sử dụng để đối chiếu địa chỉ hành chính, xác định phạm vi tìm kiếm và kiểm tra tính nhất quán về địa lý.
-
-**5. Transportation**
-
-Khai thác dữ liệu mạng lưới giao thông:
-
-- Tên đường và tên thay thế.
-- Phân loại tuyến đường.
-- Geometry của tuyến đường.
-- Các thuộc tính mô tả tuyến đường.
-
-Sử dụng bổ trợ khi cần xác định vị trí đường phố, ngõ hoặc khu vực giao thông.
-
-### Các thuộc tính cần khai thác khi có
-
-- `id`: định danh duy nhất của đối tượng trong dataset.
-- `theme`, `type`: nhóm dữ liệu và loại đối tượng.
-- `names`: tên chính thức, tên thay thế và các biến thể tên.
-- `categories`: thông tin phân loại địa điểm nếu có.
-- `geometry`: hình học đối tượng.
-- `bbox`: phạm vi không gian của đối tượng nếu có.
-- `addresses`: thông tin địa chỉ liên quan nếu có.
-- `sources`: thông tin nguồn gốc dữ liệu nếu có.
-- Các thuộc tính chuyên biệt khác tùy theo theme và schema của dataset.
-
-Lưu ý: Không phải tất cả theme đều có đầy đủ các thuộc tính trên. Adapter phải xử lý theo schema thực tế của từng phiên bản dataset, không giả định mọi đối tượng đều có cùng cấu trúc.
-
-### Cơ chế khai thác dữ liệu
-
-Dữ liệu Overture được tải về và quản lý theo phiên bản trên hạ tầng nội bộ.
-
-Geocoding Engine truy vấn dữ liệu thông qua lớp repository/query riêng, không truy cập trực tiếp hoặc phụ thuộc vào định dạng lưu trữ vật lý của dataset.
-
-Các yêu cầu triển khai:
-
-- Hỗ trợ truy vấn theo tên, loại đối tượng và phạm vi địa lý.
-- Hỗ trợ truy vấn không gian để lọc candidate theo khu vực.
-- Có cơ chế lập chỉ mục phù hợp để tránh quét toàn bộ dataset cho mỗi request.
-- Chuẩn hóa kết quả về Candidate Schema chung của Geocoding Engine.
-- Lưu giữ `id`, `theme`, `type` và phiên bản dataset để đảm bảo khả năng truy vết.
-- Hỗ trợ cập nhật dataset theo phiên bản mà không làm mất lịch sử kết quả geocoding.
-
-### Nguyên tắc triển khai
-
-- Overture là nguồn dữ liệu độc lập, bổ sung cho dữ liệu OpenStreetMap.
-- Không coi Overture là một geocoding API có sẵn.
-- Không thực hiện full scan dataset trong luồng xử lý request.
-- Không giả định Overture luôn có dữ liệu đầy đủ cho mọi địa chỉ tại Việt Nam.
-- Không gộp trực tiếp các đối tượng Overture với OSM chỉ dựa trên tên giống nhau.
-- Candidate từ Overture phải được chuẩn hóa và đánh giá qua Candidate Matcher và Scoring Engine giống các nguồn dữ liệu khác.
-- Theo dõi phiên bản dataset để đảm bảo tính nhất quán và khả năng tái lập kết quả.
-
-## 5.4. Candidate Schema
-
-Tất cả provider phải trả về cấu trúc chung:
-
-```json
-{
-  "candidateId": "OSM_WAY_123456",
-  "provider": "OSM",
-  "providerObjectId": "way/123456",
-  "sourceVersion": "2026-12",
-  "name": "Chung cư Gemek 2",
-  "names": [
-    "Gemek 2",
-    "Chung cư Gemek 2"
-  ],
-  "featureType": "BUILDING",
-  "geometryType": "POLYGON",
-  "geometry": null,
-  "coordinates": {
-    "latitude": 21.0030112,
-    "longitude": 105.7320374
-  },
-  "administrative": {
-    "ward": "An Khánh",
-    "province": "Hà Nội"
-  },
-  "address": {},
-  "attributes": {},
-  "sourceMetadata": {}
-}
-```
-
-`geometry` là dữ liệu không gian thực tế, không phải trường bắt buộc phải trả qua API công khai.
-
-Candidate phải giữ được thông tin gốc để phục vụ kiểm tra và truy xuất.
-
-## 5.5. Geometry Processing
-
-| Geometry | Representative Location |
-|---|---|
-| POINT | Tọa độ gốc |
-| POLYGON | Point on Surface |
-| MULTIPOLYGON | Chọn polygon phù hợp, sau đó Point on Surface |
-| LINESTRING | Điểm đại diện theo ngữ cảnh hoặc điểm gần nhất với địa chỉ tham chiếu |
-
-Không sử dụng centroid mặc định nếu có nguy cơ tọa độ nằm ngoài polygon.
-
-Phải phân biệt:
-
-- FEATURE_CENTROID.
-- POINT_ON_SURFACE.
-- ENTRANCE_LOCATION.
-- ADDRESS_POINT.
-
-Không được tự gán ENTRANCE_LOCATION nếu provider không cung cấp dữ liệu lối vào.
-
----
-
-# 6. CANDIDATE NORMALIZATION & DEDUPLICATION
-
-## 6.1. Normalization
-
-Chuẩn hóa các trường:
-
-- Tên đối tượng.
-- Alias.
-- Loại đối tượng.
-- Administrative context.
-- Geometry.
-- Coordinates.
-- Provider identifiers.
-
-Việc chuẩn hóa tên candidate phải dùng cùng nguyên tắc với chuẩn hóa tên trong Search Planner.
-
-Không ghi đè dữ liệu gốc từ provider.
-
-## 6.2. Deduplication
-
-Mục tiêu là phát hiện nhiều candidate có thể đại diện cho cùng một thực thể.
-
-Các tiêu chí:
-
-1. Cùng provider object ID.
-2. Cùng Overture GERS ID.
-3. Tên tương đồng cao.
-4. Khoảng cách địa lý phù hợp.
-5. Geometry giao nhau hoặc nằm trong nhau.
-6. Loại đối tượng tương thích.
-
-Không gộp hai candidate chỉ vì tên giống nhau.
-
-Đặc biệt:
-
-- Place Point và Building Polygon có thể là hai representation của cùng công trình.
-- Hai tòa nhà cùng tên nhưng ở vị trí khác nhau phải giữ riêng.
-- Building và Urban Area phải giữ riêng, dù có quan hệ chứa nhau.
-
-Kết quả deduplication cần duy trì các representation và nguồn dữ liệu ban đầu.
-
----
-
-# 7. CANDIDATE MATCHING & RANKING
-
-## 7.1. Matching Pipeline
-
-```text
-Candidate List
-      |
-      v
-Hard Filter
-      |
-      v
-Name Matching
-      |
-      v
-Type Compatibility
-      |
-      v
-Administrative Matching
-      |
-      v
-Spatial Consistency
-      |
-      v
-Semantic Matching (Optional)
-      |
-      v
-Scoring Engine
-      |
-      v
-Ranked Candidates
-```
-
-## 7.2. Hard Filter
-
-Loại candidate khi có bằng chứng mâu thuẫn rõ ràng:
-
-- Sai loại đối tượng.
-- Sai tỉnh/thành phố đã xác định chắc chắn.
-- Tên đối tượng không liên quan.
-- Tọa độ không hợp lệ.
-- Candidate nằm ngoài phạm vi địa lý hợp lý.
-- Candidate không có khả năng đại diện cho target.
-
-Không loại chỉ vì thiếu thông tin hành chính.
-
-Dữ liệu hành chính có thể chưa được cập nhật hoặc thiếu metadata.
-
-## 7.3. Name Matching
-
-Thứ tự áp dụng:
-
-1. Exact normalized match.
-2. Alias exact match.
-3. Token similarity.
-4. Character similarity.
-5. Phonetic/fuzzy similarity.
-6. Embedding similarity (optional).
-
-Các kỹ thuật có thể sử dụng:
-
-- Jaro-Winkler.
-- Levenshtein.
-- Token Set Ratio.
-- N-gram similarity.
-
-Không sử dụng một thuật toán duy nhất cho tất cả trường hợp.
-
-Ví dụ:
-
-```text
-Input: Gemek2
-
-Candidate A: Gemek 2
-Candidate B: Chung cư Gemek 2
-Candidate C: Gemek Tower
-Candidate D: Gemek Mall
-```
-
-Candidate A và B có thể đạt mức tương đồng tên rất cao. Candidate C cần kiểm tra thêm. Candidate D không nên được lựa chọn chỉ vì có từ Gemek.
-
-## 7.4. Type Compatibility
-
-Đánh giá mức phù hợp giữa target và feature type.
-
-Ví dụ:
-
-| Target | Candidate | Đánh giá |
-|---|---|---|
-| BUILDING | Building | Phù hợp |
-| BUILDING | Place / Apartment | Có thể phù hợp |
-| BUILDING | Street | Không phù hợp |
-| URBAN_AREA | Residential Area | Phù hợp |
-| STREET | Road | Phù hợp |
-| STREET | Building | Không phù hợp |
-
-Phải xây dựng mapping giữa loại target nội bộ và schema/tag của từng provider.
-
-## 7.5. Administrative Matching
-
-Đối chiếu:
-
-- Ward.
-- Province.
-- Ward code.
-- Administrative parent-child relationship.
-
-Ưu tiên sử dụng mã đơn vị hành chính nội bộ khi có thể đối chiếu đáng tin cậy.
-
-Không chỉ so sánh tên xã/phường bằng chuỗi text.
-
-Nếu nguồn dữ liệu sử dụng tên hành chính cũ, phải có cơ chế ánh xạ đơn vị hành chính lịch sử.
-
-## 7.6. Spatial Consistency
-
-Đánh giá tính hợp lý của tọa độ:
-
-- Candidate có nằm trong tỉnh/thành phố dự kiến không?
-- Candidate có nằm trong vùng hành chính phù hợp không?
-- Candidate có gần vị trí tham chiếu đã xác minh không?
-- Candidate có phù hợp với quan hệ parent-child của địa điểm không?
-
-Nếu đã có một vị trí tòa nhà VERIFIED trong Normalization Response thì có thể sử dụng làm spatial reference để đối chiếu các candidate bên ngoài.
-
-Không được dùng khoảng cách gần làm bằng chứng duy nhất để kết luận hai đối tượng giống nhau.
-
-## 7.7. Scoring Model
-
-Điểm tổng hợp đề xuất:
-
-```text
-Score =
-    NameScore    * WeightName
-  + TypeScore    * WeightType
-  + AdminScore   * WeightAdmin
-  + SpatialScore * WeightSpatial
-  + SourceScore  * WeightSource
-```
-
-Trọng số khởi tạo cho BUILDING:
-
-| Factor | Weight |
-|---|---:|
-| Name Similarity | 0.35 |
-| Type Compatibility | 0.20 |
-| Administrative Match | 0.20 |
-| Spatial Consistency | 0.15 |
-| Source Reliability | 0.10 |
-| Total | 1.00 |
-
-Trọng số phải thay đổi theo target type.
-
-Ví dụ EXACT_ADDRESS cần bổ sung Number Match và Address Match. STREET cần ưu tiên tên đường và loại geometry.
-
-Nếu một factor không có dữ liệu, không được tự động coi là điểm 0 hoặc 1. Scoring Engine phải xử lý missing features bằng cách điều chỉnh trọng số hoặc đánh dấu thiếu bằng chứng.
-
-Hard Filter luôn có quyền phủ quyết, không phụ thuộc tổng điểm.
-
-## 7.8. Ranking Output
-
-```json
-{
-  "candidateId": "OSM_WAY_123456",
-  "scores": {
-    "name": 0.98,
-    "type": 1.0,
-    "administrative": 1.0,
-    "spatial": 0.95,
-    "source": 0.85
-  },
-  "totalScore": 0.96,
-  "rank": 1,
-  "matchingStatus": "MATCH"
-}
-```
-
-Các điểm thành phần chỉ là điểm scoring nội bộ, không mặc định là xác suất đúng.
-
----
-
-# 8. ACCEPTANCE & FALLBACK CONTROLLER
-
-## 8.1. Acceptance Status
-
-| Status | Ý nghĩa |
-|---|---|
-| AUTO_ACCEPT | Đủ điều kiện tự động chấp nhận |
-| REVIEW_REQUIRED | Có khả năng phù hợp nhưng cần kiểm tra |
-| REJECTED | Không đủ điều kiện chấp nhận |
-
-## 8.2. Ngưỡng khởi tạo
-
-| Score | Decision |
-|---|---|
-| >= 0.90 | AUTO_ACCEPT nếu thỏa các điều kiện bổ sung |
-| 0.70 - < 0.90 | REVIEW_REQUIRED |
-| < 0.70 | REJECTED |
-
-Ngưỡng này chỉ được áp dụng sau khi scoring features đã được chuẩn hóa.
-
-Điều kiện bổ sung:
-
-- Không có hard conflict.
-- Target type phù hợp.
-- Candidate có tọa độ hợp lệ.
-- Không có candidate cạnh tranh gần điểm tương đương nhưng khác thực thể.
-- Provider metadata đủ để truy xuất kết quả.
-
-Nếu có hai candidate điểm cao nhưng chênh lệch nhỏ, cần chuyển REVIEW_REQUIRED.
-
-Ví dụ:
-
-```text
-Candidate A: 0.94
-Candidate B: 0.93
-
-Score gap: 0.01
-
-Decision: REVIEW_REQUIRED
-```
-
-Đề xuất ban đầu: sử dụng `minimumScoreGap = 0.08` cho nhóm candidate cùng target type, sau đó hiệu chỉnh bằng dữ liệu đánh giá.
-
-## 8.3. Precision và Confidence
-
-Kết quả bắt buộc có:
-
-- `targetPrecision`: Độ chính xác mục tiêu.
-- `resolvedPrecision`: Độ chính xác thực tế.
-- `confidence`: Mức độ tin cậy của quyết định matching.
-- `isFallback`: Có phải kết quả fallback không.
-
-Ví dụ:
-
-```json
-{
-  "targetPrecision": "BUILDING",
-  "resolvedPrecision": "WARD",
-  "confidence": 0.99,
-  "isFallback": true
-}
-```
-
-Confidence 0.99 ở đây chỉ có nghĩa hệ thống tự tin về việc đã xác định đúng xã An Khánh, không có nghĩa đã xác định chính xác vị trí căn hộ 2515A.
-
-Confidence production phải được calibration từ dữ liệu đã xác nhận, không được lấy trực tiếp từ LLM hoặc Embedding similarity.
-
-## 8.4. Fallback Policy
-
-Fallback phải phụ thuộc target type.
-
-Ví dụ BUILDING:
-
-```text
-BUILDING
-   |
-   +-- Not Found / Rejected
-          |
-          v
-      URBAN_AREA
-          |
-          +-- Not Found / Rejected
-                 |
-                 v
-              STREET
-                 |
-                 +-- Not Found / Rejected
-                        |
-                        v
-                     SUB_AREA
-                        |
-                        +-- Not Found / Rejected
-                               |
-                               v
-                             WARD
-                               |
-                               +-- Not Found
-                                      |
-                                      v
-                                   PROVINCE
-                                      |
-                                      v
-                                  UNRESOLVED
-```
-
-Đây là fallback template, không phải chuỗi cố định cho mọi địa chỉ.
-
-Đối với EXACT_ADDRESS, có thể fallback từ số nhà sang ALLEY rồi STREET.
-
-Đối với BUILDING, nếu tìm được đúng tòa nhà thì dừng, không cần tìm tiếp các cấp thấp hơn.
-
-## 8.5. Fallback Metadata
-
-```json
-{
-  "isFallback": true,
-  "fallbackReason": "TARGET_NOT_FOUND",
-  "fallbackFrom": "BUILDING",
-  "fallbackTo": "WARD"
-}
-```
-
-Phải lưu toàn bộ lịch sử các cấp đã thử.
-
----
-
-# 9. AI MATCHING SERVICE (OPTIONAL)
-
-## 9.1. Mục tiêu
-
-AI hỗ trợ các trường hợp khó mà Rule-based Matching không thể giải quyết chắc chắn.
-
-Không phải bước bắt buộc trong mọi request.
-
-## 9.2. Embedding
-
-Ứng dụng:
-
-- Tìm các tên gọi tương đương.
-- Tìm alias ngữ nghĩa.
-- Tìm candidate có cách viết khác biệt.
-- Mở rộng khả năng matching tên Việt/Anh.
-
-Không sử dụng Embedding Score làm điều kiện chấp nhận độc lập.
-
-## 9.3. LLM Reranking
-
-Chỉ gọi khi:
-
-- Có nhiều candidate có điểm tương đương.
-- Tên khác nhau đáng kể.
-- Cần đánh giá quan hệ ngữ nghĩa giữa target và candidate.
-- Metadata không đầy đủ nhưng vẫn có khả năng xác định.
-
-Input:
-
-```json
-{
-  "target": {
-    "type": "BUILDING",
-    "name": "Gemek 2",
-    "ward": "An Khánh",
-    "province": "Hà Nội"
-  },
-  "candidates": [
-    {
-      "id": "A",
-      "name": "Chung cư Gemek 2",
-      "type": "BUILDING",
-      "ward": "An Khánh"
-    },
-    {
-      "id": "B",
-      "name": "Gemek Tower",
-      "type": "BUILDING",
-      "ward": "An Khánh"
-    }
-  ]
-}
-```
-
-Output:
-
-```json
-{
-  "decision": "MATCH",
-  "selectedCandidateId": "A",
-  "reason": "Tên và loại đối tượng phù hợp với tòa nhà mục tiêu.",
-  "uncertainties": []
-}
-```
-
-Quy tắc:
-
-- LLM chỉ được lựa chọn candidate có trong danh sách.
-- Không được tạo candidate mới.
-- Không được tự tạo tọa độ.
-- Không được bỏ qua hard conflict.
-- Output phải validate theo schema.
-- LLM không trực tiếp quyết định AUTO_ACCEPT.
-
----
-
-# 10. GEOCODING RESULT CONTRACT
-
-## 10.1. Output Schema
-
-```json
-{
-  "status": "RESOLVED",
-  "targetPrecision": "BUILDING",
-  "resolvedPrecision": "BUILDING",
-  "confidence": 0.97,
-  "isFallback": false,
-
-  "coordinates": {
-    "latitude": 21.0030112,
-    "longitude": 105.7320374
-  },
-
-  "location": {
-    "locationType": "BUILDING_LOCATION",
-    "geometryType": "POLYGON",
-    "coordinateMethod": "POINT_ON_SURFACE"
-  },
-
-  "matchedFeature": {
-    "featureType": "BUILDING",
-    "name": "Chung cư Gemek 2",
-    "provider": "OSM",
-    "providerObjectId": "way/123456"
-  },
-
-  "matching": {
-    "strategy": "NAME_TYPE_ADMIN",
-    "score": 0.97,
-    "reason": "Tên công trình, loại đối tượng và địa bàn phù hợp."
-  },
-
-  "search": {
-    "selectedQuery": "Gemek 2",
-    "totalAttempts": 1,
-    "totalCandidates": 3
-  },
-
-  "fallback": {
-    "isFallback": false,
-    "reason": null
-  },
-
-  "metadata": {
-    "normalizationVersion": "VADS-1.2.1",
-    "searchPlanVersion": "1.0",
-    "matchingVersion": "1.0",
-    "traceId": "989e679f-7bb1-48db-8ac8-cb04d0c17a15"
-  }
-}
-```
-
-## 10.2. Status
-
-| Status | Ý nghĩa |
-|---|---|
-| RESOLVED | Đạt được precision mục tiêu |
-| PARTIALLY_RESOLVED | Có vị trí nhưng phải fallback |
-| UNRESOLVED | Không xác định được vị trí |
-| REVIEW_REQUIRED | Cần con người xác nhận |
-
-`REVIEW_REQUIRED` không được xem là kết quả đã tự động xác nhận.
-
-## 10.3. Location Type
-
-| Location Type | Ý nghĩa |
-|---|---|
-| ADDRESS_POINT | Điểm địa chỉ |
-| BUILDING_LOCATION | Vị trí đại diện công trình |
-| BUILDING_ENTRANCE | Lối vào công trình |
-| STREET_LOCATION | Vị trí đại diện đường |
-| AREA_CENTROID | Tâm khu vực |
-| AREA_REPRESENTATIVE_POINT | Điểm đại diện nằm trong khu vực |
-| WARD_LOCATION | Vị trí đại diện xã/phường |
-| PROVINCE_LOCATION | Vị trí đại diện tỉnh/thành phố |
-
-Không sử dụng tên location type để thay thế precision. Hai thuộc tính này phục vụ hai mục đích khác nhau.
-
----
-
-# 11. API DESIGN
-
-## 11.1. Geocoding API
-
-**Endpoint**
+Xây dựng:
 
 `POST /api/v1/geocoding/resolve`
 
-**Request**
+Mục tiêu nghiệp vụ: **mọi lịch hẹn có `wardCode` hợp lệ đều được gán một vị trí**, chấp nhận nhiều cấp chính xác.
 
-Nhận toàn bộ Normalization Response.
+Thứ tự ưu tiên độ chính xác (cao → thấp):
 
-Có thể hỗ trợ thêm một số tùy chọn:
+1. Tòa nhà / công trình / cơ sở có tên.
+2. Địa chỉ số nhà.
+3. Ngõ / ngách / hẻm / kiệt.
+4. Đường phố.
+5. Khu đô thị / khu dân cư / khu công nghiệp / thôn xóm.
+6. Phường / xã.
+7. Tỉnh / thành phố — chỉ khi không có GIS xã.
+
+Thứ tự trên là **độ chính xác**, không phải thứ tự query cố định. Chiến lược tìm kiếm phụ thuộc loại địa chỉ.
+
+## 1.3. Nguyên tắc nghiệp vụ
+
+API này chỉ chạy khi Appointment Service đã quyết định cần tìm vị trí. Việc dùng lat/long sẵn có trên kết quả chuẩn hoá thuộc Appointment Service, không thuộc Geocoding Engine.
+
+### Nguyên tắc 1: Địa chỉ gắn toà / công trình thì ghim theo toà
+
+Ví dụ:
+
+`Căn hộ 2515A, Toà Gemek 2, Xã An Khánh, Thành phố Hà Nội`
+
+- Đối tượng cần tìm: `Gemek 2`.
+- Không tìm toạ độ riêng căn hộ `2515A`.
+- Mọi căn hộ cùng toà dùng chung vị trí toà.
+- Tìm được toà trong đúng xã → `precision = BUILDING`, `isFallback = false`.
+
+Áp dụng tương tự cho tháp, khối, chung cư, cơ sở/tổ chức có tên khi đó là định danh chính.
+
+### Nguyên tắc 2: Lấy vị trí gần đúng nhất còn lại
+
+Khi không tìm được toà, thử cụm cha đã xác nhận trước. Các bước sau tuân theo chuỗi ở mục 13.3.
+
+- Có số nhà + đường và tìm được điểm địa chỉ → `EXACT_ADDRESS`.
+- Không có số nhà nhưng có ngõ → `ALLEY`.
+- Không có ngõ nhưng có đường → `STREET`.
+- Có khu đô thị / thôn → cấp khu vực tương ứng.
+- Không còn đối tượng cụ thể → `WARD`.
+
+### Nguyên tắc 3: Tách Confidence và Precision
+
+- `confidence`: mức tin candidate đúng với đối tượng đã chọn.
+- `precision`: cấp địa lý của đối tượng đã chọn.
+
+Candidate phường/xã có thể `confidence = 0.99` nhưng `precision = WARD`.
+
+### Nguyên tắc 4: Không tự tạo toạ độ
+
+Toạ độ phải đến từ:
+
+- Candidate Address Search API, hoặc
+- Điểm GIS đã kiểm tra của xã hoặc tỉnh khi fallback hành chính.
+
+LLM không được trả lat/long.
+
+### Nguyên tắc 5: `wardCode` là neo hành chính
+
+Phường/xã và tỉnh/thành lấy từ `wardCode` trên kết quả chuẩn hoá. Candidate phải nằm trong biên xã đó, trừ fallback tỉnh khi xã không có GIS.
+
+### Nguyên tắc 6: Không tìm nguyên chuỗi địa chỉ làm query mặc định
+
+`normalizedFullAddress` dùng để đối chiếu và giải thích. Query tìm kiếm được sinh từ thành phần đã tách.
+
+---
+
+# 2. Phạm vi chức năng
+
+## 2.1. Trong phạm vi
+
+- Tiếp nhận snapshot kết quả chuẩn hoá.
+- Phân loại target theo thành phần VADS.
+- Sinh Search Plan và query variant.
+- Gọi Address Search API nội bộ.
+- Chuẩn hoá, lọc, chấm điểm, chọn candidate.
+- Fallback theo cấp, gồm fallback GIS xã.
+- Trả lat/long, precision, provenance.
+- Lưu lịch sử tìm kiếm và quyết định.
+
+## 2.2. Ngoài phạm vi
+
+- Chuẩn hoá lại địa chỉ.
+- Đổi nghiệp vụ VADS.
+- Sửa code, DTO, pipeline hay dữ liệu của `/api/v1/addresses/normalize`.
+- Xây search engine OSM/Overture mới.
+- Gọi `GET /api/map/geo/address-suggest` hoặc bất kỳ API nào khác trong tài liệu map_service.
+- Geocode từng căn hộ/phòng.
+- Gọi Google Maps / nhà cung cấp thương mại.
+- Tự tạo toạ độ khi không có nguồn.
+- Ghi lat/long trở lại thư viện `address` / `building`.
+- Luồng người nhận lịch xác nhận hoặc kéo pin.
+
+## 2.3. Ranh giới với Appointment Service
+
+Appointment Service gọi `/normalize`, rồi gọi `/geocoding/resolve` khi cần tìm vị trí, rồi gắn lat/long + precision vào lịch hẹn.
+
+Geocoding Engine không cập nhật bảng lịch hẹn. Việc bỏ qua API này khi đã có vị trí sẵn thuộc Appointment Service.
+
+---
+
+# 3. Tổng quan kiến trúc
+
+## 3.1. Kiến trúc tổng thể
+
+```mermaid
+flowchart TD
+    A[Appointment Service] --> B[POST /addresses/normalize]
+    B --> E[POST /geocoding/resolve]
+    E --> F[Input Interpreter]
+    F --> G[Search Strategy Planner]
+    G --> H[Address Search API]
+    H --> I[Candidate Normalizer]
+    I --> J[Ward Containment Filter]
+    J --> K[Matcher and Scoring]
+    K --> L{Đủ điều kiện chấp nhận?}
+    L -->|Yes| M[Precision Classifier]
+    L -->|No| N{Còn tier tìm kiếm?}
+    N -->|Yes| G
+    N -->|No| O[Fallback GIS xã / tỉnh]
+    O --> M
+    M --> P[Geocoding Result]
+```
+
+## 3.2. Thành phần
+
+| Thành phần | Trách nhiệm |
+|---|---|
+| Geocoding Orchestrator | Điều phối một request resolve |
+| Input Interpreter | Đọc snapshot VADS, xác định target |
+| Search Strategy Planner | Sinh query theo tier |
+| Address Search Client | Gọi duy nhất Address Search API |
+| Candidate Normalizer | Map response search về schema chung |
+| Ward Containment Filter | Loại candidate ngoài biên `wardCode` |
+| Candidate Matcher / Scoring | Chấm mức phù hợp |
+| Acceptance Controller | Chấp nhận hoặc chuyển tier |
+| Fallback Controller | Hạ cấp đến WARD/PROVINCE |
+| Precision Classifier | Gán nhãn theo candidate thực tế |
+| GIS Lookup | Đọc bbox, biên, điểm đại diện xã/tỉnh |
+| Geocoding Repository | Lưu request, attempt, candidate, match |
+
+## 3.3. Vị trí triển khai
+
+API đặt trong `vietnamese_administrative_units` vì service này đã có:
+
+- Contract VADS.
+- Thư viện `address` / `building` để đọc `addressId` / `buildingId`.
+- `gis_wards`, `ST_Contains`, bbox xã.
+
+Appointment Service chỉ gọi HTTP. Không nhúng logic search vào Appointment Service.
+
+Geocoding là module mới trong cùng service. Được **đọc** kết quả normalize, GIS và thư viện. Không được sửa class, SQL, luật hay response của phần chuẩn hoá.
+
+## 3.4. Phân tách với Address Search API
+
+Geocoding Engine không gọi Photon, Nominatim, Overpass hay đọc dataset Overture.
+
+Address Search API chịu trách nhiệm:
+
+- Tìm trên OSM và Overture.
+- Nhận `q`, `limit`, `bbox`, `lat`, `lon`.
+- Trả danh sách candidate thống nhất.
+
+Geocoding Engine chịu trách nhiệm chọn candidate cuối cùng.
+
+---
+
+# 4. Luồng nghiệp vụ
+
+## 4.1. Luồng lịch hẹn
+
+```mermaid
+flowchart TD
+    A[Nhận lịch hẹn mới] --> B[Normalize địa chỉ]
+    B --> E[Gọi geocoding/resolve]
+    E --> F[Tìm và chọn vị trí]
+    F --> G[Gán lat/long + precision]
+```
+
+## 4.2. Bước 1 — Chuẩn hoá
+
+Appointment Service gọi `/api/v1/addresses/normalize` với `detailAddress`, `fullAddress`, `wardCode`.
+
+Giữ nguyên snapshot, bao gồm `traceId` của normalize. Geocoding sinh `requestId` riêng. Không parse lại địa chỉ. Kiểm tra cấu trúc thực nhận vì cùng `normalizationVersion` có thể có các trường tuỳ chọn khác nhau.
+
+## 4.3. Bước 2 — Geocoding Resolve
+
+API nhận snapshot chuẩn hoá và:
+
+1. Validate `wardCode`.
+2. Xác định target.
+3. Sinh Search Plan.
+4. Tìm kiếm theo tier, giới hạn trong bbox xã.
+5. Lọc candidate ngoài biên xã.
+6. Chấm điểm và chọn.
+7. Fallback nếu chưa đạt.
+8. Trả kết quả.
+
+## 4.4. Bước 3 — Gán vị trí lịch hẹn
+
+Lưu tối thiểu:
+
+- `latitude`, `longitude`
+- `precision`
+- `confidence`
+- `locationSource`
+- `geocodingRequestId`
+- `isFallback`
+- `matchedFeature.source` + `sourceId`
+
+Dashboard quản trị dùng lat/long để ghim bản đồ. `precision` cho biết điểm đó là toà, số nhà, đường hay xã.
+
+Không có bước người nhận lịch xác nhận pin. Không chặn nghiệp vụ lịch hẹn vì precision thấp.
+
+---
+
+# 5. Contract đầu vào từ VADS
+
+## 5.1. Trường bắt buộc để geocode
+
+Geocoding Engine cần các trường sau từ response normalize:
+
+| Trường | Bắt buộc | Lý do |
+|---|---|---|
+| `wardCode` | Có | Neo hành chính |
+| `status` | Có | `NORMALIZED` hoặc `UNRESOLVED` |
+| `normalizationVersion` | Có | Truy vết |
+| `traceId` | Nên có | Đối soát với lần normalize |
+| `normalizedDetailAddress` | Khi `NORMALIZED` | Địa chỉ chi tiết đã chuẩn |
+| `normalizedFullAddress` | Khi `NORMALIZED` | Địa chỉ đầy đủ |
+| `partialNormalized` | Tuỳ chọn khi `UNRESOLVED` | Thành phần còn tin được |
+| `components` | Khi có | Thành phần theo khoá VADS |
+| `componentList` | Khi có | Thứ tự và loại thành phần |
+| `selectedLocation.address` | Tuỳ chọn | `addressId` và `building.buildingId` nếu có |
+| `selectedLocation.ward` | Nên có | `bbox`, tâm bbox để gọi search |
+| `warnings` | Nên có | `BUILDING_UNVERIFIED`, `STREET_UNVERIFIED`, … |
+
+Có thể bỏ:
+
+- `rawDetailAddress` / `rawFullAddress` nếu đã có bản chuẩn; vẫn nên giữ để audit.
+- Lat/long trên `selectedLocation.address` / `building` nếu client vẫn gửi kèm.
+- `sourceMetadata` nếu không dùng.
+
+`selectedLocation` có thể vắng, chỉ có `ward` hoặc chỉ có `address`. `address.building` và các ID liên kết đều tuỳ chọn. Giữ nguyên các trường đã nhận. Khi thiếu thành phần dùng được, chuyển sang GIS theo `wardCode`.
+
+## 5.2. Ý nghĩa `selectedLocation` đúng với VADS hiện tại
+
+```json
+{ "selectedLocation": {
+  "address": {
+    "addressId": 258122,
+    "locationStatus": "EMPTY",
+    "building": {
+      "buildingId": 52123,
+      "name": "Gemek 2",
+      "displayName": "Toà Gemek 2",
+      "buildingType": "BUILDING",
+      "buildingStatus": "PENDING",
+      "locationStatus": "EMPTY",
+      "parentBuildingId": 3835
+    }
+  },
+  "ward": {
+    "bbox": "105.663925,20.955372,105.742777,21.011152",
+    "latitude": 20.983262,
+    "longitude": 105.703351
+  }
+} }
+```
+
+| Trường | Dùng cho geocoding |
+|---|---|
+| `address.addressId` | Định danh thư viện, ghi nhận |
+| `address.building.buildingId` | Định danh toà |
+| `address.building.name` | Tên lõi để search, ví dụ `Gemek 2` |
+| `address.building.displayName` | Biến thể query, ví dụ `Toà Gemek 2` |
+| `address.building.buildingType` | `PROJECT` / `COMPLEX` / `BUILDING` / `BLOCK` / `UNIT_BLOCK` |
+| `address.building.parentBuildingId` | Fallback lên KĐT/cụm cha nếu có |
+| `ward.bbox` | Tham số `bbox` khi gọi search |
+| `ward.latitude/longitude` | Tâm bbox để ưu tiên tìm kiếm. Kiểm tra lại trước khi ghim theo mục 10.3. |
+
+`selectedLocation.address.building` chỉ mô tả một thực thể liên kết. Nếu đây là `PROJECT` hoặc `COMPLEX` nhưng danh sách có toà con, giữ toà con làm đích.
+
+## 5.3. Thành phần VADS dùng để lập target
+
+Đọc `componentList[].type` trước, vì giữ thứ tự và loại trùng.
+
+| `type` VADS | Nhóm geocoding |
+|---|---|
+| `UNIT`, `ROOM`, `BED`, `KIOSK`, `FLOOR` | Không đưa vào truy vấn địa lý |
+| `BUILDING`, `COMPLEX` | BUILDING, phân biệt toà và cụm bằng entityType |
+| `BLOCK`, `UNIT_BLOCK` | Khối, đơn nguyên. Chỉ chọn độc lập nếu phân biệt được trên bản đồ |
+| `BUILDING_ACCESS` | Sảnh, cổng chỉ bổ sung ngữ cảnh |
+| `KILOMETER_MARKER` | Mốc trên tuyến đường, không dùng làm số nhà |
+| `ORGANIZATION` | ORGANIZATION |
+| `LANDMARK` | LANDMARK — chỉ hỗ trợ, không làm target duy nhất nếu còn thành phần khác |
+| `HOUSE_NUMBER`, `VILLA`, `TOWNHOUSE`, `PLOT` | EXACT_ADDRESS |
+| `LANE`, `ALLEY` | ALLEY |
+| `STREET` | STREET |
+| `PROJECT` | URBAN_AREA |
+| `SUBDIVISION` | SUB_AREA |
+| `INDUSTRIAL_ZONE`, `FUNCTIONAL_ZONE` | INDUSTRIAL_ZONE |
+| `HAMLET`, `NEIGHBORHOOD`, `RESIDENTIAL_GROUP`, `RESIDENTIAL_AREA` | SUB_AREA |
+| `WARD`, `PROVINCE` | Chỉ làm context, không lấy từ chữ nhập |
+
+Đọc `value` làm tên lõi, giữ `text` làm tên hiển thị. Dùng `components` để bổ sung `normalizedValue` khi đối chiếu được duy nhất. Không ghép hai mảng theo chỉ số.
+
+| Loại trên componentList | Khoá trong components |
+|---|---|
+| BUILDING, COMPLEX | building[] phân biệt bằng buildingType |
+| PROJECT | urbanArea[] |
+| BLOCK, UNIT_BLOCK | block[], staircase[] tương ứng |
+| SUBDIVISION | subArea[] |
+| RESIDENTIAL_GROUP, RESIDENTIAL_AREA | neighborhood[] |
+| KILOMETER_MARKER | kilometerMarker[] |
+
+Nếu gặp loại nội bộ TOWER, URBAN_AREA, STAIRCASE, ánh xạ lần lượt sang BUILDING, PROJECT, UNIT_BLOCK khi ngữ cảnh xác nhận. Sảnh có thể xuất hiện trong building[]. Không suy loại chỉ từ khoá map.
+
+## 5.4. Khi `status = UNRESOLVED`
+
+Vẫn nhận request nếu có `wardCode` hợp lệ.
+
+Các trường chuẩn hoá và `components` ở gốc có thể bị lược bỏ, trong khi `componentList` vẫn có dữ liệu.
+
+1. Chỉ lập đích từ `partialNormalized.components` đáng tin cậy. Không dùng `unresolvedComponents`.
+2. Map này có thể thiếu ID. Chỉ bổ sung liên kết từ danh sách gốc khi loại, giá trị và nguồn khớp duy nhất.
+3. Nếu phần tin cậy vắng hoặc rỗng, chọn WARD theo mục 10.3, sau đó PROVINCE nếu cần.
+
+Không từ chối geocoding chỉ vì VADS `UNRESOLVED`. Việc thay ô nhập địa chỉ vẫn theo luật VADS; việc gán vị trí lịch hẹn là bài toán khác.
+
+---
+
+# 6. Address Search API nội bộ
+
+## 6.1. API được phép dùng
+
+Chỉ một endpoint:
+
+```text
+GET http://10.17.0.26/api/map/geo/address-search
+    ?q={query}
+    &limit={n}
+    &bbox={minLon,minLat,maxLon,maxLat}
+    &lat={wardLat}
+    &lon={wardLon}
+```
+
+Swagger: `http://10.17.0.26/api/map/swagger-ui/index.html`
+
+Ràng buộc gọi:
+
+- Không gọi `/api/map/geo/address-suggest`.
+- Không gọi các API khác trong tài liệu map_service (`view-sessions`, trang bản đồ, …).
+- Không truyền `province`.
+- Không truyền `commune`. Hai tham số này sẽ bị bỏ ở phía search.
+- Giới hạn không gian bằng `bbox` lấy từ `selectedLocation.ward.bbox`.
+- Kinh độ request tên `lon`. Kinh độ response tên `lng`.
+- `lat`/`lon` lấy từ tâm bbox xã, chỉ để bias kết quả gần đó.
+- `q` tối đa 200 ký tự; dưới 2 ký tự trả danh sách rỗng.
+- `limit` từ 1 đến 50, mặc định 8. Phase 1 dùng `limit=10`.
+- Không bắt buộc `lang`, `zoom`, `layer`, `include`, `exclude`, `osm_tag`, `dedupe` ở Phase 1.
+- Không cần xác thực.
+
+Base URL cấu hình được theo môi trường. Path giữ nguyên `/api/map/geo/address-search`.
+
+## 6.2. Response
+
+Thành công:
 
 ```json
 {
-  "normalizationResult": {},
-  "options": {
-    "providers": [
-      "OSM",
-      "OVERTURE"
-    ],
-    "allowFallback": true,
-    "allowAI": false,
-    "returnCandidates": false
+  "status": 1,
+  "code": "SUCCESS",
+  "message": "Success",
+  "data": [
+    {
+      "id": "W850152430",
+      "label": "Gemek Tower 2, Đường Lê Trọng Tấn, Xã An Khánh, Hà Nội",
+      "lat": 21.00298805,
+      "lng": 105.73197802140325,
+      "name": "Gemek Tower 2",
+      "houseNumber": null,
+      "street": "Đường Lê Trọng Tấn",
+      "neighbourhood": "Khu đô thị mới Lê Trọng Tấn Geleximco - Khu A",
+      "ward": "Xã An Khánh",
+      "province": "Hà Nội",
+      "precision": "area",
+      "source": "osm"
+    }
+  ]
+}
+```
+
+| Field | Ý nghĩa với Geocoding Engine |
+|---|---|
+| `id` | Định danh candidate, giữ nguyên để truy vết |
+| `label` | Chuỗi hiển thị đầy đủ |
+| `lat` / `lng` | Toạ độ dùng nguyên, không chỉnh |
+| `name` | Tên đối tượng; có thể `null` với điểm địa chỉ |
+| `houseNumber` / `street` | Dùng khi target là số nhà / đường |
+| `neighbourhood` / `ward` / `province` | Tín hiệu phụ; `ward` trên candidate không thay `wardCode` |
+| `precision` | Tín hiệu nguồn: đã thấy `house`, `area`. Không phải precision cuối |
+| `source` | `osm` hoặc `overture` |
+
+Lỗi đã biết: `400 GEO_INVALID_QUERY`, `429 GEO_RATE_LIMITED`, `503 GEO_UNAVAILABLE`.
+
+Trước nghiệm thu, đối chiếu phản hồi thật cho công trình, số nhà, đường và kết quả rỗng. Xác nhận kiểu dữ liệu, khả năng thiếu tên, số nhà, đường, mã xã, loại đối tượng và toạ độ. Mẫu trên không bảo đảm nguồn trả `featureType`. Mục 9 mô tả cách suy loại. Không dùng tên query để điền dữ liệu thiếu của candidate.
+
+## 6.3. Quan sát thật trên dữ liệu An Khánh
+
+Gọi với bbox xã An Khánh `09877`:
+
+| Query | Kết quả |
+|---|---|
+| `Căn hộ 2515A, Toà Gemek 2` | `data = []` |
+| `Gemek 2` | Có `Gemek Tower 2` (OSM), tin rao `Bán chung cư Gemek 2`, spa gắn Gemek 1 |
+| `Toà Gemek 2` | Có `Gemek Tower 2`, nhưng lẫn Gemek 1 / Gemek Tower và một điểm `Phường Tây Mỗ` |
+| `Gemek Tower 2` | Chỉ còn `Gemek Tower 2` |
+
+Hệ quả thiết kế:
+
+- Không search nguyên chuỗi có căn hộ.
+- Phải sinh biến thể tên toà.
+- Có kết quả search chưa đủ để chọn; phải loại tin rao, POI nhầm toà, lệch số hiệu.
+- `bbox` chưa đủ để bảo đảm đúng xã. Vẫn lọc polygon `gis_wards.geom`.
+
+## 6.4. Trách nhiệm của Geocoding Engine khi gọi search
+
+- Luôn gửi `bbox` khi có `selectedLocation.ward.bbox`.
+- Gửi kèm `lat`/`lon` tâm bbox khi có.
+- Không gửi nguyên `normalizedFullAddress` làm `q` mặc định.
+- Giữ nguyên `id`, `source`, `precision` của candidate.
+- Không yêu cầu Search API chọn kết quả cuối.
+- Không truyền `province` / `commune`.
+
+## 6.5. Khi không có bbox xã
+
+Nếu `selectedLocation.ward = null`:
+
+- Tra bbox theo `wardCode` trong `gis_wards`. Nếu thiếu bbox nhưng có polygon, tìm bằng `q` rồi kiểm tra polygon.
+- Lọc lại bằng `gis_wards.geom` theo `wardCode` nếu có geometry.
+- Nếu GIS cũng thiếu, fallback tỉnh khi có toạ độ tỉnh.
+
+## 6.6. Những gì Geocoding Engine không làm
+
+- Không gọi `address-suggest`.
+- Không gọi public Nominatim / Overpass.
+- Không full scan Overture.
+- Không gộp OSM với Overture chỉ vì trùng tên.
+
+Hai candidate khác `source`+`id` được giữ riêng cho đến bước matching.
+
+---
+
+# 7. Input Interpreter
+
+## 7.1. Mục tiêu
+
+Xác định **primary target** và **fallback chain** từ snapshot VADS.
+
+## 7.2. Luật chọn primary target
+
+Áp dụng theo thứ tự, gặp luật nào khớp trước thì dừng:
+
+1. Chọn toà cụ thể hoặc khối, đơn nguyên đủ ngữ cảnh theo mục 7.5. Nếu chỉ có `COMPLEX`, chọn cụm. Nhóm precision là `BUILDING`.
+2. Không có toà, có `ORGANIZATION` → `ORGANIZATION`.
+3. Có số nhà từ `HOUSE_NUMBER`, `VILLA`, `TOWNHOUSE` hoặc `PLOT` và có tên đường → `EXACT_ADDRESS`.
+4. Có `LANE` hoặc `ALLEY` → `ALLEY`.
+5. Có `STREET` → `STREET`.
+6. `PROJECT` → `URBAN_AREA`, `SUBDIVISION` → `SUB_AREA`, `INDUSTRIAL_ZONE` hoặc `FUNCTIONAL_ZONE` → `INDUSTRIAL_ZONE`.
+7. Có thôn/xóm/tổ → `SUB_AREA`.
+8. Còn lại → `WARD`.
+
+`LANDMARK` không thắng các luật trên. `Gần cầu Đông Trù` chỉ còn landmark thì target = `WARD`, landmark giữ làm tín hiệu phụ.
+
+## 7.3. Ví dụ BUILDING
+
+Input:
+
+`Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội`
+
+```json
+{
+  "targetType": "BUILDING",
+  "primaryTarget": {
+    "type": "BUILDING",
+    "name": "Gemek 2",
+    "displayName": "Toà Gemek 2",
+    "buildingId": 52123
+  },
+  "ignoredForSearch": ["Căn hộ 2515A"],
+  "fallbackChain": ["URBAN_AREA", "WARD"],
+  "context": {
+    "urbanArea": "Khu đô thị Nam An Khánh",
+    "wardCode": "09877",
+    "wardName": "Xã An Khánh",
+    "provinceName": "Thành phố Hà Nội"
   }
 }
 ```
 
-Không bắt buộc client phải truyền lại thông tin đã có trong Normalization Response.
+## 7.4. Ví dụ EXACT_ADDRESS trong ngõ
 
-**Response**
+`Số 12, Ngách 34, Ngõ 95, Đường Nguyễn Trãi`
 
-Trả về Geocoding Result Contract tại mục 10.
+- Primary: `EXACT_ADDRESS` / `Số 12` + `Đường Nguyễn Trãi`
+- Fallback: `ALLEY` (`Ngách 34, Ngõ 95`) → `STREET` → `WARD`
 
-## 11.2. Search Preview API
+## 7.5. Tên dùng để search
 
-**Endpoint**
-
-`POST /api/v1/geocoding/preview`
-
-Mục đích:
-
-- Phân tích địa chỉ.
-- Sinh Search Plan.
-- Không thực hiện truy vấn provider.
-
-Dùng để kiểm tra và debug chiến lược tìm kiếm.
-
-## 11.3. Candidate Search API
-
-**Endpoint**
-
-`POST /api/v1/geocoding/search`
-
-Mục đích:
-
-- Thực hiện tìm kiếm theo query.
-- Cho phép chỉ định target type.
-- Trả về candidate chuẩn hóa.
-
-Chủ yếu phục vụ kiểm thử và quản trị.
-
-## 11.4. Candidate Review API
-
-**Endpoint**
-
-`POST /api/v1/geocoding/reviews/{reviewId}/decision`
-
-Cho phép người kiểm tra:
-
-- Chấp nhận candidate.
-- Chọn candidate khác.
-- Điều chỉnh tọa độ.
-- Xác nhận precision.
-- Đánh dấu không có kết quả phù hợp.
-
-Mọi quyết định phải lưu audit log.
-
-## 11.5. API Idempotency
-
-Geocoding Resolve cần hỗ trợ `Idempotency-Key` hoặc cơ chế tương đương.
-
-Nếu cùng một yêu cầu được gửi lại, hệ thống không nên tạo nhiều lần xử lý trùng lặp hoặc nhiều bản ghi kết quả không cần thiết.
+1. Dựng quan hệ bằng `parentBuildingId` trỏ tới `buildingId` duy nhất. Bỏ liên kết vòng, mâu thuẫn hoặc không xác minh được. Không suy cha chỉ từ thứ tự. Nếu cha vắng trong snapshot, không tự tạo tên.
+2. Giữ đích cụ thể nhất trong cùng nhánh. Dùng tên thư viện khi cùng ID hoặc khớp duy nhất về loại, tên và ngữ cảnh. Nếu nhiều nhánh ngang cấp chưa phân biệt được, dùng tổ tiên chung đã xác nhận hoặc cấp địa chỉ tiếp theo.
+3. Khi thiếu ID vẫn tìm theo tên và ngữ cảnh. Mã ngắn như B, B1, V1 phải đi cùng tên cha hoặc địa chỉ phân biệt được. Không chấp nhận chỉ dựa vào mã và phường.
+4. Giữ số và chữ trong tên như Gemek 2, B1, V1. Loại căn hộ, phòng, tầng, giường, ki-ốt khỏi query chính. Không nâng sảnh, cổng hoặc chỉ dẫn thành công trình.
 
 ---
 
-# 12. DATA MODEL
+# 8. Search Strategy Planner
 
-Các bảng đề xuất:
+## 8.1. Mục tiêu
 
-## 12.1. geocoding_requests
+Sinh danh sách query có khả năng tìm ra đúng đối tượng trên Address Search API.
 
-Lưu yêu cầu và kết quả tổng thể.
+Đây là thành phần quyết định tỷ lệ tìm thấy. Tìm `"Căn hộ 2515A, Toà Gemek2, Xã An Khánh, Thành phố Hà Nội"` thường thất bại; tìm `"Gemek 2"`, `"Toà Gemek 2"`, `"Gemek Tower 2"` thì có candidate.
 
-| Field | Type | Description |
+## 8.2. Ràng buộc thực thi
+
+| Tham số | Giá trị đề xuất Phase 1 |
+|---|---|
+| Số query tối đa | 10 |
+| `limit` mỗi lần search | 10 |
+| Số candidate giữ lại sau khử trùng | 50 |
+| Query chứa tên xã/tỉnh | Không |
+| Chạy song song trong cùng tier | Có, tối đa 3 request |
+| Early stop | Chỉ dừng khi khớp thực thể của tier hiện tại và đã xét xong các tier ưu tiên hơn |
+
+Có kết quả search không có nghĩa đã tìm đúng đối tượng.
+
+## 8.3. Query variant được phép
+
+- Tên lõi: `Gemek 2`
+- Tên hiển thị: `Toà Gemek 2`
+- Bỏ khoảng: `Gemek2`
+- Số Ả Rập / La Mã: `Gemek II`
+- Tower đứng trước số cuối: `Gemek Tower 2`
+- Chung cư + tên lõi khi `buildingType = COMPLEX`
+- Tên + đường nếu địa chỉ có đường
+- Biến thể không dấu nếu lần có dấu không ra candidate
+
+Không bịa tên thương mại ngoài các mẫu trên.
+
+## 8.4. Search Plan theo target
+
+### BUILDING
+
+Với `P2202 TÒA V1 CHUNG CƯ HOME CITY 177 TRUNG KÍNH`, VADS trả UNIT 2202, BUILDING V1, COMPLEX Home City, HOUSE_NUMBER 177 và STREET Trung Kính. Khi đã xác nhận quan hệ cha con, lập kế hoạch sau.
+
+| Tier | Query | Điều kiện chấp nhận |
 |---|---|---|
-| id | BIGINT | Primary key |
-| trace_id | VARCHAR | Trace ID |
-| request_hash | VARCHAR | Hash input |
-| input_address | JSON | Normalization Response |
-| target_type | VARCHAR | Target type |
-| target_precision | VARCHAR | Precision mục tiêu |
-| resolved_precision | VARCHAR | Precision thực tế |
-| status | VARCHAR | Processing status |
-| confidence | DECIMAL | Confidence |
-| result | JSON | Geocoding result |
-| created_at | DATETIME | Created time |
-| completed_at | DATETIME | Completed time |
+| 1 | V1 Home City, V1 Home City Trung Kính | Đúng mã và cụm |
+| 2 | Home City Trung Kính | Đúng cụm cha, ghi nhận fallback |
+| 3 | 177 Trung Kính | Đủ số và đường |
+| 4 | Trung Kính | Đúng đường, sau đó dùng GIS nếu cần |
 
-## 12.2. geocoding_search_attempts
+Không gửi P2202. Bỏ query trùng sau chuẩn hoá khoảng trắng và chữ hoa thường, bỏ query dưới hai ký tự. Giữ nguyên mã định danh. Mọi tier chia sẻ giới hạn 10 query.
 
-Lưu từng lần tìm kiếm.
+Ví dụ: căn hộ + Gemek 2 + KĐT Nam An Khánh, không có đường.
 
-| Field | Type | Description |
+| Seq | Query | Strategy | Tier |
+|---|---|---|---|
+| 1 | Gemek 2 | CORE_ENTITY | 1 |
+| 2 | Toà Gemek 2 | DISPLAY_NAME | 1 |
+| 3 | Gemek Tower 2 | NAME_VARIANT | 1 |
+| 4 | Gemek2 | NAME_VARIANT | 2 |
+| 5 | Khu đô thị Nam An Khánh | FALLBACK_AREA | 3 |
+
+Không search `Căn hộ 2515A, Toà Gemek 2`. Thực tế query này trên `address-search` trả rỗng.
+
+Nếu có đường: thêm query `Gemek 2, Nguyễn Trãi` ở tier 1.
+
+Ưu tiên biến thể `Gemek Tower 2` vì query này trả đúng một candidate OSM `Gemek Tower 2`.
+
+### EXACT_ADDRESS
+
+Ví dụ: `Số 12, Ngách 34, Ngõ 95, Nguyễn Trãi`
+
+| Seq | Query | Strategy |
 |---|---|---|
-| id | BIGINT | Primary key |
-| request_id | BIGINT | Request reference |
-| query_id | VARCHAR | Search query ID |
-| query_text | VARCHAR | Query text |
-| strategy | VARCHAR | Search strategy |
-| target_type | VARCHAR | Target type |
-| provider | VARCHAR | Provider |
-| attempt_number | INT | Attempt number |
-| status | VARCHAR | Search status |
-| candidate_count | INT | Candidate count |
-| execution_time_ms | INT | Execution time |
-| created_at | DATETIME | Created time |
+| 1 | Số 12, Ngách 34, Ngõ 95, Nguyễn Trãi | FULL_DETAIL |
+| 2 | Ngách 34, Ngõ 95, Nguyễn Trãi | REMOVE_SMALLEST |
+| 4 | Ngõ 95, Nguyễn Trãi | FALLBACK_ALLEY |
+| 5 | Nguyễn Trãi | FALLBACK_STREET |
 
-## 12.3. geocoding_candidates
+Số nhà dạng `192/12/223` giữ nguyên, không tự tách thành ngõ.
 
-Lưu các candidate thu thập được.
+Nếu `structureStatus = UNRESOLVED` vì dấu `/`, vẫn search nguyên mã; nếu không thấy thì fallback ngõ/đường.
 
-| Field | Type | Description |
-|---|---|---|
-| id | BIGINT | Primary key |
-| request_id | BIGINT | Request reference |
-| candidate_key | VARCHAR | Provider + object ID |
-| provider | VARCHAR | OSM/Overture |
-| provider_object_id | VARCHAR | Original object ID |
-| feature_type | VARCHAR | Feature type |
-| geometry_type | VARCHAR | Geometry type |
-| name | VARCHAR | Feature name |
-| names | JSON | Name variants |
-| coordinates | JSON | Representative point |
-| geometry | JSON | Geometry if retained |
-| attributes | JSON | Original attributes |
-| source_version | VARCHAR | Dataset version |
-| created_at | DATETIME | Created time |
+### ALLEY
 
-## 12.4. geocoding_matches
+| Seq | Query |
+|---|---|
+| 1 | Ngõ 123 Nguyễn Trãi |
+| 2 | Ngõ 123, Nguyễn Trãi |
+| 3 | Nguyễn Trãi |
 
-Lưu kết quả matching.
+Ngách không kèm ngõ: thêm biến thể đổi `Ngách` → `Ngõ` cùng số, cùng đường.
 
-| Field | Type | Description |
-|---|---|---|
-| id | BIGINT | Primary key |
-| request_id | BIGINT | Request reference |
-| candidate_id | BIGINT | Candidate reference |
-| name_score | DECIMAL | Name score |
-| type_score | DECIMAL | Type score |
-| admin_score | DECIMAL | Admin score |
-| spatial_score | DECIMAL | Spatial score |
-| source_score | DECIMAL | Source score |
-| total_score | DECIMAL | Total score |
-| rank | INT | Candidate rank |
-| decision | VARCHAR | Decision |
-| reason | TEXT | Explanation |
+### STREET
 
-## 12.5. geocoding_locations
+| Seq | Query |
+|---|---|
+| 1 | Nguyễn Trãi |
+| 2 | Đường Nguyễn Trãi |
 
-Lưu vị trí đã được xác nhận và có thể tái sử dụng.
+### URBAN_AREA / INDUSTRIAL_ZONE
 
-| Field | Type | Description |
-|---|---|---|
-| id | BIGINT | Primary key |
-| entity_type | VARCHAR | Entity type |
-| entity_key | VARCHAR | Stable entity key |
-| name | VARCHAR | Canonical name |
-| precision | VARCHAR | Precision |
-| latitude | DECIMAL | Latitude |
-| longitude | DECIMAL | Longitude |
-| geometry | JSON | Geometry if available |
-| location_source | VARCHAR | Source |
-| verification_status | VARCHAR | Verification status |
-| source_object_id | VARCHAR | Provider ID |
-| verified_at | DATETIME | Verification time |
-| last_checked_at | DATETIME | Last checked |
+| Seq | Query |
+|---|---|
+| 1 | Nam An Khánh |
+| 2 | Khu đô thị Nam An Khánh |
+| 3 | Vinhomes Smart City | 
 
-## 12.6. location_aliases
+Fallback cuối cùng không search tên xã; chuyển thẳng GIS WARD.
 
-Lưu các tên gọi thay thế đã xác nhận.
+### SUB_AREA / WARD
 
-| Field | Type | Description |
-|---|---|---|
-| id | BIGINT | Primary key |
-| location_id | BIGINT | Location reference |
-| alias | VARCHAR | Alternative name |
-| normalized_alias | VARCHAR | Normalized alias |
-| source | VARCHAR | Alias source |
-| verification_status | VARCHAR | Verification status |
+| Seq | Query |
+|---|---|
+| 1 | Thôn Ngãi Cầu |
+| 2 | fallback GIS WARD, không cần query `Xã An Khánh` |
 
-## 12.7. geocoding_reviews
+Tìm tên xã trên OSM thường trả centroid hành chính kém ổn định hơn GIS nội bộ. Fallback WARD ưu tiên `gis_wards`.
 
-Lưu các yêu cầu cần kiểm tra thủ công và kết quả review.
+## 8.5. Thực thi theo tier
 
-Tất cả bảng cần có audit fields và index phù hợp.
+1. Chạy các query cùng tier.
+2. Gộp candidate, khử trùng theo `source + id`.
+3. Lọc toạ độ hợp lệ, lọc ngoài biên xã.
+4. Chấm điểm.
+5. Dừng khi khớp đúng thực thể của tier hiện tại. Cụm cha không thể kết thúc tier tìm toà con.
+6. Nếu chưa đạt, sang tier sau.
+7. Hết plan thì fallback GIS.
 
-Đối với dữ liệu geometry, ưu tiên PostGIS nếu hệ thống cần truy vấn không gian thường xuyên; không nhất thiết lưu toàn bộ geometry trong JSON.
+Không dừng chỉ vì search trả về 1 candidate.
 
----
+## 8.6. Metadata mỗi query
 
-# 13. CACHE STRATEGY
-
-## 13.1. Các loại cache
-
-**Search Cache**
-
-Lưu kết quả truy vấn theo:
-
-- Query normalized.
-- Target type.
-- Provider.
-- Administrative context.
-- Provider dataset version.
-
-**Location Cache**
-
-Lưu thực thể địa lý đã xác nhận.
-
-Ví dụ:
-
-```text
-BUILDING: GEMEK 2
-      |
-      v
-Verified Location
-      |
-      +-- Apartment 2515A
-      |
-      +-- Apartment 1205
-      |
-      +-- Apartment 1802
+```json
+{
+  "tier": 1,
+  "targetType": "BUILDING",
+  "query": "Gemek 2",
+  "queryType": "CORE_ENTITY",
+  "bbox": "105.663925,20.955372,105.742777,21.011152"
+}
 ```
 
-Các địa chỉ căn hộ khác nhau có thể dùng chung vị trí đại diện của tòa nhà.
+---
 
-**Negative Cache**
+# 9. Candidate Normalization
 
-Lưu kết quả không tìm thấy trong thời gian giới hạn để tránh gọi lại provider liên tục.
+## 9.1. Schema nội bộ
 
-Negative Cache phải có TTL ngắn hơn Verified Location Cache.
+```json
+{
+  "candidateId": "CAND-001",
+  "source": "osm",
+  "sourceId": "A:gemek:2",
+  "name": "Gemek 2",
+  "label": "Toà Gemek 2, An Khánh, Hà Nội",
+  "houseNumber": null,
+  "street": null,
+  "neighbourhood": "Nam An Khánh",
+  "ward": "Xã An Khánh",
+  "province": "Hà Nội",
+  "sourcePrecision": "area",
+  "latitude": 21.0030112,
+  "longitude": 105.7320374,
+  "featureType": "BUILDING"
+}
+```
 
-## 13.2. Cache Invalidation
+`featureType` do Geocoding Engine suy từ `name`, `houseNumber`, `street`, `sourcePrecision`, `label`. Không tin tuyệt đối `precision=house` của nguồn.
 
-Cần kiểm tra lại khi:
+Nếu không đủ bằng chứng, đặt `featureType = UNKNOWN`. Không tự động chấp nhận ở cấp công trình hoặc số nhà khi thiếu bằng chứng bắt buộc. Ghi nhận loại nguồn và loại suy ra riêng khi có cả hai.
 
-- Provider dataset thay đổi.
-- Provider object bị xóa hoặc thay đổi.
-- Location được đánh dấu không còn hợp lệ.
-- Người dùng xác nhận vị trí mới.
-- Thuật toán matching có thay đổi đáng kể.
+## 9.2. Toạ độ
 
-Không được tự động thay thế một vị trí VERIFIED chỉ vì một lần tìm kiếm mới trả về candidate có score cao hơn.
+Dùng nguyên `lat`/`lng` của candidate. Không nội suy, không để LLM chỉnh.
+
+Phase 1 dùng nguyên `lat`/`lng` do `address-search` trả về.
+
+Loại candidate khi:
+
+- Thiếu lat/lng.
+- Toạ độ `0,0`.
+- Ngoài Việt Nam.
+
+## 9.3. Khử trùng
+
+Gộp khi cùng `source` + `id`.
+
+Giữ riêng từng nguồn đến khi chấm điểm. Chỉ gộp trong phạm vi 40 m khi đã xác nhận cùng thực thể, cùng xã, không mâu thuẫn mã, cha hoặc địa chỉ. Giữ thông tin nguồn để đối soát.
 
 ---
 
-# 14. ERROR HANDLING & RESILIENCE
+# 10. Lọc biên xã
 
-Các nhóm lỗi:
+## 10.1. Vì sao bbox chưa đủ
 
-| Error Code | Ý nghĩa |
+`bbox` xã là hình chữ nhật bao ngoài. Thực tế query `Toà Gemek 2` với bbox An Khánh vẫn trả một candidate `Phường Tây Mỗ`.
+
+## 10.2. Luật lọc
+
+Với mỗi candidate:
+
+1. Đọc polygon xã từ `gis_wards.geom` theo `wardCode`, hoặc gọi GIS nội bộ tương đương `ST_Contains`.
+2. Nếu điểm nằm trong xã đã chọn → giữ.
+3. Nếu điểm nằm ngoài → loại, ghi `OUTSIDE_WARD`.
+
+Phase 1 dùng `ST_Contains` nghiêm ngặt. Điểm đúng trên biên không đủ điều kiện. Nếu thiếu polygon hoặc lỗi truy vấn, ghi `GIS_UNAVAILABLE`, không ghi `OUTSIDE_WARD` và không tự xác nhận candidate.
+
+Được tái sử dụng GIS nội bộ sẵn có. Không sửa API GIS hiện tại nếu chưa cần; module geocoding có thể gọi repository/`JdbcTemplate` nội bộ theo `wardCode`.
+
+## 10.3. Fallback WARD
+
+1. Đọc polygon theo `wardCode`. Dùng bbox hợp lệ của cùng xã từ snapshot hoặc GIS. Tâm bbox dùng để ưu tiên tìm kiếm ngay cả khi nằm ngoài polygon.
+2. Chỉ ghim tâm nếu `ST_Contains` xác nhận điểm sau làm tròn nằm trong polygon. Nếu không, dùng điểm đại diện tính trước từ bề mặt polygon, được kiểm tra trên cùng phiên bản địa giới. Với MultiPolygon, kiểm tra trên toàn bộ hình học.
+3. Nếu thiếu điểm hợp lệ hoặc không thể kiểm tra, chuyển PROVINCE rồi UNRESOLVED theo mục 13.5. Không dùng tâm chưa kiểm tra.
+4. Trả `source = GIS_WARDS`, `sourceId = wardCode`, `pointType = ADMIN_AREA_POINT`. Ghi cách lấy điểm vào `decision.reason`.
+
+Trong lần rà soát, 138/3.321 tâm bbox nằm ngoài polygon xã. Kiểm thử cả hai trường hợp trong và ngoài. GIS nội bộ hiện dùng POINT(lat lon), bbox tìm kiếm theo minLon,minLat,maxLon,maxLat. Tham số tìm kiếm là lon, kết quả là lng. Chuyển đổi tại lớp tích hợp và kiểm tra bằng điểm mẫu trước khi triển khai.
+
+---
+
+# 11. Matching & Scoring
+
+## 11.1. Mục tiêu
+
+Chọn candidate đúng đối tượng. Không chọn vì search trả về đầu danh sách.
+
+## 11.2. Hard filters
+
+Loại candidate khi:
+
+- Toạ độ không hợp lệ.
+- Ngoài biên xã đã chọn.
+- Target `BUILDING` nhưng candidate rõ ràng là đường hoặc đơn vị hành chính.
+- Target `EXACT_ADDRESS` nhưng số nhà candidate khác số nhà đầu vào, sau khi chuẩn hoá `20A`/`20-A`.
+- Tên candidate xung đột số hiệu: `Gemek 2` với `Gemek 1` / `Gemek 3` / `Gemek Tower 1`.
+- Candidate là tin rao hoặc POI phụ khi vẫn còn candidate toà đúng số hiệu, ví dụ `Bán chung cư Gemek 2` hoặc `Nhung Spa - 2308B Gemek 1`.
+- Mã toà hoặc cha đã xác định mâu thuẫn với đích của tier. Ví dụ V2 không khớp V1, B thuộc SKY Center không khớp B thuộc Imperial Plaza.
+- Tên đường mâu thuẫn khi tìm số nhà. Không dùng khoảng cách, điểm tương đồng hoặc LLM để đảo quyết định loại.
+
+Thiếu dữ liệu khác với mâu thuẫn. Nếu thiếu bằng chứng, xét lại ở tier phù hợp. Không áp dụng bộ lọc của toà con khi đánh giá một cụm cha ở tier riêng.
+
+Không loại chỉ vì candidate thiếu tên phường.
+
+## 11.3. Tiêu chí
+
+| Tiêu chí | Ý nghĩa |
 |---|---|
-| INVALID_INPUT | Input không hợp lệ |
-| NORMALIZATION_NOT_READY | Chưa có kết quả chuẩn hóa |
-| TARGET_NOT_IDENTIFIED | Không xác định được đối tượng mục tiêu |
-| PROVIDER_TIMEOUT | Provider timeout |
-| PROVIDER_UNAVAILABLE | Provider không khả dụng |
-| PROVIDER_RATE_LIMITED | Bị giới hạn truy vấn |
-| NO_CANDIDATES | Không có candidate |
-| MATCHING_FAILED | Không thể đánh giá candidate |
-| AMBIGUOUS_CANDIDATES | Có nhiều candidate không phân biệt được |
-| LOW_CONFIDENCE | Không đủ độ tin cậy |
-| UNRESOLVED | Không tìm được vị trí |
+| Name Similarity | Tên / alias / biến thể |
+| Type Compatibility | Đúng loại đối tượng |
+| Address Match | Số nhà, đường, ngõ |
+| Spatial Consistency | Trong xã, gần bias |
+| Source Signal | `sourcePrecision`, độ đầy đủ field |
 
-Quy tắc:
+Phase 1 dùng so khớp đã bỏ dấu, bỏ tiền tố loại, so token. Embedding/LLM để sau.
 
-- Timeout một provider không được làm hỏng toàn bộ request nếu provider khác vẫn hoạt động.
-- Retry chỉ áp dụng cho lỗi tạm thời.
-- Có exponential backoff và jitter.
-- Phải giới hạn số lần retry.
-- Tôn trọng rate limit của từng provider.
-- Có circuit breaker.
-- Không retry các lỗi dữ liệu đầu vào.
-- Lưu lại provider error trong search history.
+## 11.4. Luật theo target
 
----
+### BUILDING
 
-# 15. PERFORMANCE & SCALABILITY
+Chấp nhận khi:
 
-## 15.1. Nguyên tắc
+- Tên lõi khớp hoặc alias hợp lệ (`Gemek 2` ~ `Gemek Tower 2` ~ `Tòa Gemek 2`).
+- Không lệch số hiệu.
+- Nằm trong xã.
+- featureType thuộc nhóm công trình / place / building / apartment.
 
-- Không quét dataset Overture toàn phần trên từng request.
-- Cache kết quả đã xác nhận.
-- Chạy song song các provider trong cùng một search tier.
-- Fallback theo từng tier, không chạy toàn bộ kế hoạch cùng lúc.
-- Giới hạn số candidate xử lý trong matching.
-- Chỉ gọi LLM khi thực sự cần.
-- Có thể xử lý bất đồng bộ khi khối lượng request lớn.
+`Căn hộ 2515A` trên candidate không bắt buộc. Nếu candidate là POI nằm trong toà, ví dụ shop cùng tên toà, chỉ chấp nhận khi không có candidate toà tốt hơn; precision vẫn `BUILDING` nếu điểm thuộc công trình đó, hoặc hạ tin cậy.
 
-## 15.2. Timeout Policy
+### EXACT_ADDRESS
 
-Cấu hình ban đầu đề xuất:
+Cần khớp cả số nhà và đường sau chuẩn hoá. Kiểm tra cả ngõ nếu có để phân biệt. Chỉ khớp đường thì xét STREET. Số căn hộ và mốc km không thay cho số nhà.
 
-| Component | Timeout |
+### ALLEY / STREET / AREA
+
+Khớp tên + loại. Đường trùng tên ở xã khác đã bị loại bởi ward filter.
+
+## 11.5. Trọng số khởi tạo cho BUILDING
+
+| Tiêu chí | Trọng số |
 |---|---:|
-| Internal Cache Lookup | 100 ms |
-| OSM Search | 3–5 giây |
-| Overture Search Index | 3–5 giây |
-| Candidate Matching | 1 giây |
-| AI Reranking | 5–10 giây |
+| Name Similarity | 0.40 |
+| Type Compatibility | 0.20 |
+| Spatial Consistency | 0.20 |
+| Address Match | 0.10 |
+| Source Signal | 0.10 |
 
-Đây là mục tiêu cấu hình ban đầu, cần benchmark theo môi trường triển khai thực tế.
+Ngưỡng khởi tạo:
 
-Không để một provider chậm làm toàn bộ pipeline chờ vô hạn.
-
----
-
-# 16. LOGGING & MONITORING
-
-Mỗi request cần có Trace ID xuyên suốt.
-
-Các thông tin cần log:
-
-- Target Type.
-- Target Name.
-- Search Plan.
-- Query thực thi.
-- Provider.
-- Candidate count.
-- Candidate được chọn.
-- Matching scores.
-- Acceptance decision.
-- Fallback reason.
-- Total execution time.
-- Provider latency.
-- Cache hit/miss.
-
-Không log dữ liệu cá nhân hoặc địa chỉ đầy đủ ở mức INFO nếu không cần thiết. Cần có chính sách phân quyền và thời gian lưu log phù hợp.
-
-Các dashboard cần theo dõi:
-
-| Metric | Mục đích |
+| Score | Quyết định |
 |---|---|
-| Geocoding Success Rate | Tỷ lệ định vị |
-| Auto Accept Rate | Tỷ lệ tự động chấp nhận |
-| Unresolved Rate | Tỷ lệ không xác định |
-| Fallback Rate | Tỷ lệ fallback |
-| Precision Distribution | Phân bố độ chính xác |
-| Matching Accuracy | Độ chính xác matching |
-| Provider Latency | Thời gian phản hồi |
-| Provider Error Rate | Tỷ lệ lỗi |
-| Cache Hit Rate | Hiệu quả cache |
-| Review Rate | Tỷ lệ cần kiểm tra |
+| ≥ 0.86 và không mơ hồ | AUTO_ACCEPT |
+| 0.70 – < 0.86 | Giữ làm ứng viên; Phase 1 không gọi LLM, Phase 2 mới có thể hỏi LLM |
+| < 0.70 | Loại ở tier hiện tại |
+
+`scoreGap` tối thiểu đề xuất là `0.08`. Chỉ bỏ qua chênh lệch khi đã xác nhận cùng thực thể theo mục 9.3. Các ngưỡng này chỉ áp dụng cho BUILDING.
+
+Các số này là giá trị chạy thử, phải hiệu chỉnh bằng tập địa chỉ thật.
+
+## 11.6. Chọn khi không có AUTO_ACCEPT ở tier cao
+
+Không lấy candidate điểm cao nhất một cách mù quáng.
+
+Chọn candidate **precision cao nhất** còn đạt ngưỡng chấp nhận của chính cấp đó. Một STREET chắc chắn tốt hơn một BUILDING sai tên.
 
 ---
 
-# 17. SECURITY & DATA GOVERNANCE
+# 12. LLM Evaluator
 
-- Không truyền thông tin cá nhân không cần thiết lên provider.
-- Chỉ gửi thành phần địa chỉ cần thiết cho truy vấn.
-- Không gửi UNIT nếu không cần tìm đến cấp căn hộ.
-- Không đưa dữ liệu nội bộ hoặc thông tin nhạy cảm vào prompt AI.
-- Kiểm soát quyền truy cập Candidate Review API.
-- Lưu audit log cho mọi thao tác xác nhận và điều chỉnh vị trí.
-- Giữ attribution và license của nguồn dữ liệu.
-- Tuân thủ chính sách sử dụng Nominatim/Overpass nếu sử dụng dịch vụ công cộng.
-- Không mặc định sử dụng public endpoint cho khối lượng production lớn; cần cân nhắc self-host hoặc provider phù hợp.
-- Lưu phiên bản dataset và thời điểm truy xuất để có khả năng truy vết.
+## 12.1. Phase 1
 
----
+Không gọi LLM. Acceptance Controller chỉ dùng rule-based + scoring.
 
-# 18. TESTING STRATEGY
+## 12.2. Chỗ chờ cho Phase 2
 
-## 18.1. Unit Testing
-
-Kiểm thử riêng:
-
-- Address Interpreter.
-- Target Classification.
-- Search Planner.
-- Query Generation.
-- Name Matching.
-- Type Matching.
-- Administrative Matching.
-- Scoring Engine.
-- Acceptance Controller.
-- Fallback Controller.
-- Geometry Processing.
-
-## 18.2. Integration Testing
-
-Kiểm thử:
-
-- OSM Adapter.
-- Overture Adapter.
-- Candidate Normalization.
-- Candidate Deduplication.
-- Cache.
-- Repository.
-- Geocoding API.
-
-Sử dụng mock provider cho các tình huống timeout, lỗi và response không đầy đủ.
-
-## 18.3. Evaluation Dataset
-
-Xây dựng tập dữ liệu kiểm thử có tọa độ và precision đã được xác nhận.
-
-Các nhóm bắt buộc:
-
-1. Chung cư/tòa nhà.
-2. Khu đô thị.
-3. Khu công nghiệp.
-4. Nhà riêng/số nhà.
-5. Đường phố.
-6. Ngõ/ngách.
-7. Thôn/xóm.
-8. Phường/xã.
-9. Địa chỉ thiếu thông tin.
-10. Địa chỉ có nhiều candidate cùng tên.
-11. Địa chỉ sử dụng tên hành chính cũ.
-12. Địa chỉ không tồn tại hoặc không có dữ liệu bản đồ.
-
-## 18.4. Evaluation Metrics
-
-- Retrieval Recall@K.
-- Top-1 Accuracy.
-- Matching Accuracy.
-- Auto-Accept Precision.
-- Resolution Rate.
-- Fallback Rate.
-- Unresolved Rate.
-- Precision Distribution.
-
-Ưu tiên tối ưu Auto-Accept Precision, không tối ưu Resolution Rate bằng cách chấp nhận các candidate thiếu bằng chứng.
-
----
-
-# 19. IMPLEMENTATION PHASES
-
-## Phase 1 – Core Geocoding
-
-Mục tiêu: Hoàn thiện pipeline cơ bản.
-
-Tasks:
-
-1. Xây dựng Geocoding Orchestrator.
-2. Xây dựng Address Interpreter.
-3. Xây dựng Search Strategy Planner.
-4. Định nghĩa Candidate Schema.
-5. Xây dựng OSM Adapter.
-6. Xây dựng Overture Adapter.
-7. Xây dựng Candidate Normalizer.
-8. Xây dựng Rule-based Matcher.
-9. Xây dựng Scoring Engine.
-10. Xây dựng Acceptance Controller.
-11. Xây dựng Fallback Controller.
-12. Xây dựng Geocoding Result API.
-
-## Phase 2 – Matching Enhancement
-
-1. Fuzzy Name Matching.
-2. Alias Management.
-3. Candidate Deduplication.
-4. Spatial Matching.
-5. Dynamic Scoring theo Target Type.
-6. Search Cache.
-7. Location Repository.
-8. Search History.
-
-## Phase 3 – AI Enhancement
-
-1. Embedding Service.
-2. Semantic Candidate Matching.
-3. LLM Reranking.
-4. Query Expansion.
-5. AI Decision Logging.
-
-## Phase 4 – Quality Improvement
-
-1. Review API.
-2. Review Dashboard.
-3. Evaluation Dataset.
-4. Confidence Calibration.
-5. Matching Optimization.
-6. Provider Data Refresh.
-
----
-
-# 20. ACCEPTANCE CRITERIA
-
-Geocoding Engine phiên bản đầu được xem là đạt yêu cầu khi đáp ứng:
-
-**AC01 – Input**
-
-- Nhận được đầy đủ Normalization Response.
-- Xử lý được các thành phần thiếu hoặc null.
-- Không thay đổi dữ liệu địa chỉ gốc.
-
-**AC02 – Existing Verified Location**
-
-- Kiểm tra và tái sử dụng được vị trí đã VERIFIED trong Normalization Response.
-- Không nhầm lẫn nguồn dữ liệu.
-
-**AC03 – Interpretation**
-
-- Xác định được target type.
-- Xác định được target name.
-- Xác định được precision mục tiêu.
-
-**AC04 – Search Planning**
-
-- Sinh query phù hợp với từng loại địa chỉ.
-- Không sử dụng nguyên chuỗi full address một cách mặc định.
-- Có priority và fallback strategy.
-
-**AC05 – Provider Integration**
-
-- Có thể tìm kiếm từ OSM và Overture.
-- Không phụ thuộc vào response riêng của từng provider.
-- Có khả năng xử lý lỗi độc lập.
-
-**AC06 – Candidate Matching**
-
-- Có Hard Filter.
-- Có Name Matching.
-- Có Type Compatibility.
-- Có Administrative Matching.
-- Có Scoring và Ranking.
-
-**AC07 – Acceptance**
-
-- Không mặc định chọn candidate đầu tiên.
-- Có AUTO_ACCEPT, REVIEW_REQUIRED và REJECTED.
-- Có xử lý trường hợp nhiều candidate gần điểm nhau.
-
-**AC08 – Fallback**
-
-- Fallback theo target type.
-- Lưu đầy đủ lịch sử fallback.
-- Không tự động hạ cấp mà không ghi nhận.
-
-**AC09 – Result**
-
-- Trả tọa độ hợp lệ khi đã xác định được vị trí.
-- Có Precision và Confidence.
-- Có nguồn dữ liệu và provider object ID.
-- Phân biệt RESOLVED, PARTIALLY_RESOLVED và UNRESOLVED.
-
-**AC10 – Traceability**
-
-- Truy xuất được Search Plan.
-- Truy xuất được candidate.
-- Truy xuất được lý do lựa chọn.
-- Truy xuất được phiên bản thuật toán và dữ liệu.
-
----
-
-# 21. CÁC QUYẾT ĐỊNH KỸ THUẬT CẦN GIỮ NGUYÊN
-
-1. Geocoding Engine là module độc lập sau Normalization Service.
-2. Search Planner không gọi provider trực tiếp.
-3. Provider Adapter không thực hiện matching nghiệp vụ.
-4. Candidate Matching không tự sinh query.
-5. Acceptance Controller kiểm soát toàn bộ quyết định chấp nhận.
-6. Precision và Confidence phải được lưu độc lập.
-7. Không tự suy diễn tọa độ khi không có dữ liệu.
-8. AI không được tự tạo candidate hoặc tọa độ.
-9. Tất cả quyết định matching phải truy vết được.
-10. Verified Location phải được tái sử dụng và bảo vệ khỏi việc ghi đè không có căn cứ.
-
----
-
-# 22. KẾT QUẢ KỲ VỌNG
-
-Sau khi hoàn thành, Address Service có hai năng lực độc lập:
-
-**Address Normalization**
-
-Đầu vào địa chỉ thô → Địa chỉ chuẩn hóa + Components + Administrative Information.
-
-**Address Geocoding**
-
-Normalization Response → Search Plan → Candidates → Matching → Acceptance/Fallback → Coordinates + Precision + Confidence.
-
-Hai chức năng có thể được gọi độc lập hoặc kết hợp thành một luồng xử lý tổng thể:
+Thiết kế sẵn interface, chưa implement lời gọi model:
 
 ```text
-Raw Address
-     |
-     v
-Address Normalization
-     |
-     v
-Geocoding Engine
-     |
-     v
-Verified / Partially Resolved Location
-     |
-     v
-Business Applications
+LlmCandidateEvaluator.evaluate(target, candidates) -> Decision
 ```
 
-Geocoding Engine phải được thiết kế theo hướng mở rộng nguồn dữ liệu, cải tiến thuật toán matching và bổ sung AI mà không ảnh hưởng đến hợp đồng API của Normalization Service hiện tại.
+`Decision`:
 
-**END OF DOCUMENT**
+- `SELECT` + `candidateId` thuộc danh sách đã lọc
+- `INCONCLUSIVE`
+- `NO_MATCH`
+
+Phase 1 gắn implementation `NoOpLlmCandidateEvaluator`: luôn trả `INCONCLUSIVE`, Orchestrator bỏ qua và tiếp tục fallback.
+
+Phase 2 thay bằng evaluator thật. Ràng buộc giữ nguyên:
+
+- Chỉ chọn `candidateId` đã có.
+- Không tạo candidate, không tạo/sửa toạ độ.
+- Không bỏ hard filter.
+- Timeout thì quay về rule-based.
+- Không gửi dữ liệu lịch hẹn / khách hàng.
+
+Gọi LLM khi Phase 2 bật và:
+
+- Hai candidate khác cụm, điểm sát nhau.
+- Tên thương mại khác tên chuẩn.
+- Alias khó, ví dụ `Gemek 2` với `Gemek Tower 2` nếu scoring chưa đủ chắc.
+
+Không gọi LLM khi không có candidate.
+
+---
+
+# 13. Fallback Strategy
+
+## 13.1. Mục tiêu
+
+Hết candidate cấp cao thì hạ cấp, không trả rỗng khi còn GIS xã.
+
+## 13.2. Precision
+
+| Precision | Ý nghĩa |
+|---|---|
+| BUILDING | Toà / công trình |
+| ORGANIZATION | Cơ sở / tổ chức có tên |
+| EXACT_ADDRESS | Khớp số nhà và tên đường |
+| ALLEY | Ngõ / ngách / hẻm / kiệt |
+| STREET | Đường |
+| URBAN_AREA | Khu đô thị / khu dân cư |
+| INDUSTRIAL_ZONE | Khu công nghiệp |
+| SUB_AREA | Thôn / xóm / tổ |
+| WARD | Phường / xã |
+| PROVINCE | Tỉnh / thành |
+| UNKNOWN | Không gán được |
+
+`COUNTRY` không dùng.
+
+## 13.3. Fallback chain
+
+**BUILDING**
+
+```text
+BUILDING → COMPLEX → EXACT_ADDRESS → ALLEY → STREET → URBAN_AREA / SUB_AREA → WARD → PROVINCE
+```
+
+Bỏ bậc trùng hoặc thiếu dữ liệu. Ưu tiên cụm cha đã xác minh trước số nhà. Nếu cha chỉ là dự án rộng, ưu tiên điểm đúng số và đường trước dự án. Không dùng số căn hộ để tạo EXACT_ADDRESS.
+
+**ORGANIZATION**
+
+```text
+ORGANIZATION → STREET nếu có → WARD → PROVINCE
+```
+
+**EXACT_ADDRESS**
+
+```text
+EXACT_ADDRESS → ALLEY → STREET → SUB_AREA / URBAN_AREA → WARD → PROVINCE
+```
+
+**ALLEY**
+
+```text
+ALLEY → STREET → WARD → PROVINCE
+```
+
+**STREET / AREA / WARD**
+
+Hạ dần đến WARD, rồi PROVINCE.
+
+## 13.4. Fallback không chấp nhận candidate sai
+
+`Gemek 2` ở tỉnh khác bị loại. Sau đó fallback KĐT hoặc xã An Khánh.
+
+## 13.5. Bảo đảm có toạ độ
+
+Thiếu hoặc sai `wardCode`, snapshot không đọc được hoặc thiếu trường bắt buộc thì trả HTTP 400. Xác minh mã theo danh mục hành chính, độc lập với dữ liệu hình học.
+
+Với đầu vào hợp lệ, nếu không có kết quả cụ thể, thử điểm WARD đã kiểm tra rồi điểm GIS của tỉnh tương ứng. Có điểm hợp lệ thì trả HTTP 200 RESOLVED. Hết nguồn hợp lệ thì trả HTTP 200 UNRESOLVED, `location = null` và `precision = UNKNOWN`.
+
+Không gán tâm Việt Nam hay toạ độ mặc định.
+
+## 13.6. Ghi nhận fallback
+
+```json
+{
+  "targetPrecision": "BUILDING",
+  "precision": "WARD",
+  "isFallback": true,
+  "fallbackReason": "BUILDING_NOT_FOUND",
+  "fallbackLevel": 2
+}
+```
+
+`fallbackLevel` là số bước trong chuỗi thực tế sau khi bỏ bậc không áp dụng. Tính cả bước từ toà con lên cụm cha dù precision cùng là BUILDING. `target.type` là nhóm mục tiêu, `target.entityType` là loại cụ thể ban đầu. `matchedFeature.entityType` mô tả thực thể được chọn, còn `featureType` là loại đối tượng bản đồ. Không đổi target trong lúc fallback.
+
+Ví dụ phần response khi chỉ tìm được cụm Home City cho toà V1
+
+```json
+{
+  "target": {"type":"BUILDING","entityType":"BUILDING","name":"V1"},
+  "matchedFeature": {"entityType":"COMPLEX","featureType":"BUILDING","name":"Home City"},
+  "resolution": {
+    "targetPrecision":"BUILDING","precision":"BUILDING",
+    "isFallback":true,"fallbackLevel":1,"fallbackReason":"PARENT_BUILDING_MATCHED"
+  }
+}
+```
+
+---
+
+# 14. Precision Classifier
+
+Precision lấy từ candidate được chọn, không lấy từ query.
+
+| Đối tượng được chọn | Precision |
+|---|---|
+| Toà / tháp / khối / chung cư | BUILDING |
+| Cơ sở / tổ chức | ORGANIZATION |
+| Điểm khớp số nhà và đường | EXACT_ADDRESS |
+| Ngõ / ngách / hẻm | ALLEY |
+| Đường | STREET |
+| Khu đô thị | URBAN_AREA |
+| Khu công nghiệp | INDUSTRIAL_ZONE |
+| Thôn / xóm | SUB_AREA |
+| GIS xã | WARD |
+| GIS tỉnh | PROVINCE |
+
+`pointType`:
+
+| pointType | Khi nào |
+|---|---|
+| FEATURE_POINT | Điểm do Search API trả |
+| ADDRESS_POINT | Candidate là điểm địa chỉ |
+| ADMIN_AREA_POINT | Fallback GIS xã/tỉnh |
+
+Tọa độ toà không phải cửa căn hộ.
+
+---
+
+# 15. API Specification
+
+## 15.1. Endpoint
+
+`POST /api/v1/geocoding/resolve`
+
+Client không truyền query search, không chọn candidate, không truyền `targetPrecision`.
+
+## 15.2. Request
+
+Gửi snapshot normalize. Ví dụ rút gọn, đúng field VADS:
+
+```json
+{
+  "traceId": "a1b2c3d4-....",
+  "normalizationVersion": "VADS-1.2.1",
+  "wardCode": "09877",
+  "status": "NORMALIZED",
+  "normalizedDetailAddress": "Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh",
+  "normalizedFullAddress": "Căn hộ 2515A, Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội",
+  "componentList": [
+    { "type": "UNIT", "label": "Căn hộ", "value": "2515A", "text": "Căn hộ 2515A" },
+    { "type": "BUILDING", "label": "Toà", "value": "Gemek 2", "text": "Toà Gemek 2", "buildingId": 52123, "parentBuildingId": 3835 },
+    { "type": "PROJECT", "label": "Khu đô thị", "value": "Nam An Khánh", "text": "Khu đô thị Nam An Khánh", "buildingId": 3835 }
+  ],
+  "selectedLocation": {
+    "address": {
+      "addressId": 258122,
+      "locationStatus": "EMPTY",
+      "building": {
+        "buildingId": 52123,
+        "name": "Gemek 2",
+        "displayName": "Toà Gemek 2",
+        "buildingType": "BUILDING",
+        "locationStatus": "EMPTY",
+        "parentBuildingId": 3835
+      }
+    },
+    "ward": {
+      "bbox": "105.663925,20.955372,105.742777,21.011152",
+      "latitude": 20.983262,
+      "longitude": 105.703351
+    }
+  },
+  "warnings": [
+    { "code": "BUILDING_UNVERIFIED", "blocksNormalized": false }
+  ]
+}
+```
+
+Khi `status = UNRESOLVED`, chuyển nguyên `partialNormalized` nếu có. Các ID trong mẫu chỉ để minh hoạ.
+
+Hỗ trợ `requestId` và `Idempotency-Key`. Chỉ dùng lại khoá cho cùng payload.
+
+## 15.3. Response — tìm được toà
+
+```json
+{
+  "requestId": "GEO-20261230-00001",
+  "status": "RESOLVED",
+  "location": {
+    "latitude": 21.00298805,
+    "longitude": 105.73197802140325
+  },
+  "target": {
+    "type": "BUILDING",
+    "entityType": "BUILDING",
+    "name": "Gemek 2"
+  },
+  "resolution": {
+    "targetPrecision": "BUILDING",
+    "precision": "BUILDING",
+    "confidence": 0.93,
+    "isFallback": false,
+    "fallbackLevel": 0
+  },
+  "matchedFeature": {
+    "name": "Gemek Tower 2",
+    "entityType": "BUILDING",
+    "featureType": "BUILDING",
+    "source": "osm",
+    "sourceId": "W850152430",
+    "pointType": "FEATURE_POINT"
+  },
+  "decision": {
+    "method": "RULE_BASED",
+    "reason": "Khớp Gemek Tower 2 trong bbox/biên Xã An Khánh."
+  }
+}
+```
+
+Toạ độ trong ví dụ chỉ minh hoạ cấu trúc.
+
+## 15.4. Response — fallback STREET
+
+`precision = STREET`, `isFallback = true`. Dashboard vẫn ghim điểm này.
+
+## 15.5. Response — fallback WARD
+
+```json
+{
+  "requestId": "GEO-20261230-00003",
+  "status": "RESOLVED",
+  "location": {
+    "latitude": 20.983262,
+    "longitude": 105.703351
+  },
+  "target": {
+    "type": "BUILDING",
+    "entityType": "BUILDING",
+    "name": "Gemek 2"
+  },
+  "resolution": {
+    "targetPrecision": "BUILDING",
+    "precision": "WARD",
+    "confidence": 0.99,
+    "isFallback": true,
+    "fallbackLevel": 2,
+    "fallbackReason": "BUILDING_NOT_FOUND"
+  },
+  "matchedFeature": {
+    "name": "Xã An Khánh",
+    "entityType": "WARD",
+    "featureType": "WARD",
+    "source": "GIS_WARDS",
+    "sourceId": "09877",
+    "pointType": "ADMIN_AREA_POINT"
+  },
+  "decision": {
+    "method": "ADMINISTRATIVE_FALLBACK",
+    "reason": "Không tìm được toà phù hợp trong xã, dùng điểm đại diện Xã An Khánh."
+  }
+}
+```
+
+## 15.6. Response — UNRESOLVED
+
+Chỉ khi không còn neo hành chính có toạ độ.
+
+```json
+{
+  "requestId": "GEO-20261230-00004",
+  "status": "UNRESOLVED",
+  "location": null,
+  "resolution": {
+    "precision": "UNKNOWN",
+    "confidence": 0
+  }
+}
+```
+
+Áp dụng HTTP 200 và HTTP 400 theo mục 13.5.
+
+## 15.7. Status
+
+| Status | Ý nghĩa |
+|---|---|
+| RESOLVED | Có lat/long |
+| UNRESOLVED | Không có lat/long hợp lệ |
+
+Không dùng `PARTIALLY_RESOLVED`. Precision đã nói mức gần đúng.
+
+Không có status chờ người duyệt. Precision thấp vẫn `RESOLVED` nếu đã có điểm để ghim bản đồ.
+
+---
+
+# 16. Processing Flow
+
+```mermaid
+flowchart TD
+    A[Nhận snapshot VADS] --> B[Validate wardCode]
+    B --> C[Interpret target]
+    C --> F[Build Search Plan]
+    F --> G[Search tier]
+    G --> H[Normalize + ward filter]
+    H --> I[Score]
+    I --> J{Accept?}
+    J -->|Yes| K[Classify precision]
+    J -->|No| L{Còn query?}
+    L -->|Yes| G
+    L -->|No| M[GIS WARD hoặc PROVINCE]
+    M --> K
+    K --> N[Lưu và trả response]
+```
+
+---
+
+# 17. Data Model
+
+Phase 1 cần lưu đủ để giải thích một lần ghim. Có thể dùng MariaDB cùng service VADS.
+
+## 17.1. `geocoding_request`
+
+| Field | Mô tả |
+|---|---|
+| request_id | ID |
+| normalization_trace_id | traceId của normalize |
+| ward_code | Mã xã |
+| address_id / building_id | Định danh thư viện |
+| normalized_address | Địa chỉ dùng để resolve |
+| target_type / target_name | Nhóm và tên đích |
+| target_entity_type / matched_entity_type | Loại thực thể cần tìm và thực thể thực sự được chọn |
+| status | RESOLVED / UNRESOLVED |
+| precision / confidence | Kết quả |
+| is_fallback / fallback_reason | Fallback |
+| latitude / longitude | Toạ độ |
+| created_at / completed_at | Thời gian |
+
+## 17.2. `geocoding_search_attempt`
+
+Mỗi query: `request_id`, `seq`, `tier`, `query`, `candidate_count`, `elapsed_ms`, `status`.
+
+## 17.3. `geocoding_candidate`
+
+Candidate đã chuẩn hoá + `score` + `reject_reason`.
+
+## 17.4. `geocoding_match`
+
+Candidate được chọn, method, reason.
+
+## 17.5. Không ghi thư viện VADS
+
+Geocoding Engine không ghi lat/long vào `address` hay `building`.
+
+Appointment Service nhận kết quả resolve rồi tự lưu vị trí lịch hẹn. Việc có ghi lại thư viện hay không để sau, ngoài phạm vi API này.
+
+Cũng không sửa response normalize để nhét kết quả geocoding vào `selectedLocation`.
+
+---
+
+# 18. Error Handling
+
+| Mã | Xử lý |
+|---|---|
+| INVALID_INPUT | HTTP 400 |
+| SEARCH_API_TIMEOUT / UNAVAILABLE | Bỏ tier search, fallback GIS nếu còn |
+| NO_CANDIDATES | Sang tier sau |
+| OUTSIDE_WARD | Loại candidate |
+| LLM_TIMEOUT | Phase 2: bỏ LLM, dùng rule |
+| GIS_UNAVAILABLE | Ghi lỗi GIS riêng, thử cấp hành chính tiếp theo |
+| UNRESOLVED | HTTP 200 khi đầu vào hợp lệ và hết nguồn điểm hợp lệ |
+
+Lỗi search không được làm mất fallback xã.
+
+---
+
+# 19. Performance & Reliability
+
+| Thành phần | Timeout đề xuất |
+|---|---|
+| Address Search API / lần | 3–5 giây |
+| GIS contains | 200 ms |
+| Toàn request Phase 1 và Phase 2 | 60 giây |
+| LLM Phase 2 | 5–8 giây, tối đa 1 lần/request |
+
+Timeout tổng phía Appointment Service và Geocoding Engine là 60 giây. Phase 1 không gọi LLM. Trong 60 giây phải đủ cho tối đa 10 lần search, có song song trong tier, rồi fallback WARD nếu cần. Ở Phase 2, thời gian gọi LLM nằm trong giới hạn 60 giây của toàn request.
+
+Theo dõi `traceId`. Đề xuất kết thúc xử lý nội bộ trong 55 giây, dành ít nhất 2 giây cuối của khoảng này cho GIS và đóng gói kết quả. Huỷ truy vấn quá hạn, bỏ qua LLM nếu không đủ thời gian, giới hạn số truy vấn đồng thời. Khi gặp HTTP 429, không thử lại ngay. Phân biệt lỗi nguồn với danh sách rỗng.
+
+---
+
+# 20. Logging & Monitoring
+
+Log: requestId, wardCode, target, search plan, số candidate, candidate bị loại vì ngoài xã, điểm số, precision, fallback, latency.
+
+Không log địa chỉ thô, số phòng, tên khách hàng, số điện thoại hoặc nội dung lịch hẹn. Giới hạn quyền đọc và thời hạn lưu snapshot. Kiểm tra ID, mã xã và bbox trước khi dùng dữ liệu từ client.
+
+Metric quan trọng:
+
+- `resolution_rate`
+- `precision_distribution`
+- `building_hit_rate`
+- `ward_fallback_rate`
+- `outside_ward_reject_rate`
+- `search_api_latency`
+- `unresolved_rate`
+
+`ward_fallback_rate` cao nghĩa là search/plan chưa đủ tốt, không phải hệ thống đã hoàn thành mục tiêu chính xác.
+
+---
+
+# 21. Security
+
+- Không gửi dữ liệu lịch hẹn sang LLM.
+- `address-search` hiện không cần khoá; vẫn chỉ gọi từ backend, không để trình duyệt gọi thay Geocoding Engine.
+- Giữ provenance candidate.
+- Tuân thủ giấy phép OSM / Overture.
+
+---
+
+# 22. Testing Strategy
+
+## 22.1. Case bắt buộc
+
+| Nhóm | Input | Kỳ vọng |
+|---|---|---|
+| Building | Căn hộ 2515A, Toà Gemek 2, An Khánh | Không search nguyên chuỗi có căn hộ; chọn `Gemek Tower 2`; precision BUILDING |
+| Building | Query `Toà Gemek 2` lẫn Gemek 1 và Tây Mỗ | Loại Gemek 1; loại điểm ngoài polygon An Khánh |
+| Building | Hai căn hộ cùng Gemek 2 | Cùng lat/long |
+| Building | Gemek 2 nhưng candidate Gemek 3 | Không nhận |
+| Exact | Số 12 Nguyễn Trãi | EXACT_ADDRESS khi khớp đủ số và đường |
+| Exact | Không có số nhà trên nguồn | Fallback ALLEY/STREET |
+| Alley | Ngõ 95 Nguyễn Trãi | ALLEY hoặc STREET |
+| Slash | Số 192/12/223 | Giữ nguyên mã khi search |
+| Unresolved VADS | H. 12, Nguyễn Trãi + wardCode, có điểm xã hợp lệ | Vẫn trả vị trí, tối thiểu WARD |
+| Outside ward | Candidate đúng tên nhưng ngoài xã | Loại |
+| Search down | Search API timeout | Fallback WARD |
+| No GIS ward | wardCode hợp lệ nhưng thiếu GIS | PROVINCE hoặc UNRESOLVED theo dữ liệu còn lại |
+| V1 Home City | selectedLocation chỉ có Home City | Tìm V1 cùng cha, bỏ P2202. Nếu chỉ có cha, trả PARENT_BUILDING_MATCHED |
+| Trùng mã | B hoặc B1 có cha khác nhau trong cùng xã | Không ghép theo mã hoặc theo khoảng cách 40 m |
+| Thiếu ID | COMPLEX thiếu ID, cha ngoài snapshot, sảnh | Tìm theo ngữ cảnh. Không tự gán cha hoặc chọn sảnh |
+| Thiếu thành phần | UNRESOLVED không có partial, chỉ có ward | Dùng GIS, không lấy đích từ danh sách chưa xác minh |
+| Sai đường | Cùng số nhà, khác đường | Không trả EXACT_ADDRESS |
+| Hình học | Tâm ngoài polygon, điểm trên biên, MultiPolygon | Chỉ ghim điểm đã kiểm tra nằm trong xã |
+| Lỗi GIS | Mã hợp lệ, không có điểm xã hoặc tỉnh và không có kết quả khác | HTTP 200 UNRESOLVED |
+| Sai đầu vào | Mã xã không hợp lệ | HTTP 400 |
+| Thời gian | Tìm kiếm chậm, LLM quá hạn ở Phase 2 | Còn thời gian fallback, tổng không quá 60 giây |
+
+## 22.2. Bộ đánh giá
+
+Cần tập địa chỉ thật đã biết vị trí:
+
+- Chung cư Hà Nội / HCM
+- Nhà trong ngõ
+- Nhà mặt đường
+- KĐT
+- Thôn quê
+- Địa chỉ chỉ có xã
+- Địa chỉ VADS UNRESOLVED
+
+Metric ưu tiên: độ đúng của AUTO_ACCEPT và độ đúng nhãn precision. Không tối ưu `resolution_rate` bằng cách nhận candidate sai.
+
+---
+
+# 23. Implementation Roadmap
+
+## Phase 1 — Resolve chạy được
+
+- API `/api/v1/geocoding/resolve`
+- Đọc snapshot VADS thật
+- Target classifier
+- Search Plan rule-based
+- Address Search Client chỉ gọi `/api/map/geo/address-search`
+- Lọc polygon `gis_wards.geom`
+- Scoring luật
+- Fallback WARD theo điểm đã kiểm tra tại mục 10.3
+- Interface `LlmCandidateEvaluator` dạng NoOp
+- Response precision + provenance
+- Log cơ bản
+
+Chưa gọi LLM. Không sửa code chuẩn hoá. Không ghi thư viện. Không có UI xác nhận pin.
+
+## Phase 2 — Chất lượng tìm, chọn và LLM
+
+- Query variant / alias đầy đủ hơn
+- Gắn LLM evaluator thật vào interface đã chừa
+- Bộ eval thật, chỉnh ngưỡng
+- Tinh chỉnh loại tin rao / POI phụ
+
+## Phase 3 — Vận hành
+
+- Dashboard phân bố precision
+- Theo dõi tỷ lệ fallback WARD
+
+---
+
+# 24. Acceptance Criteria
+
+| ID | Tiêu chí | Điều kiện đạt |
+|---|---|---|
+| AC01 | Đọc snapshot VADS | Nhận đúng field `VADS-1.2.1` |
+| AC02 | Dùng bbox xã | Dùng bbox hợp lệ khi có. Điểm ghim WARD phải nằm trong polygon |
+| AC03 | Target toà | Có toà thì primary target là toà, query bỏ căn hộ |
+| AC04 | Không search nguyên full address làm mặc định | Search Plan theo thành phần |
+| AC05 | Một API search | Chỉ gọi `GET /api/map/geo/address-search`, không truyền `province`/`commune` |
+| AC05b | Không đụng VADS | Không sửa code/contract chuẩn hoá |
+| AC06 | Lọc xã | Candidate ngoài `wardCode` bị loại |
+| AC07 | Fallback | Hạ cấp theo mục 13.3. Có điểm xã hợp lệ thì trả RESOLVED khi không tìm được cấp chi tiết hơn |
+| AC08 | Precision | Nhãn theo đối tượng được chọn |
+| AC09 | Provenance | Có source + sourceId hoặc GIS_WARDS |
+| AC10 | Không bịa toạ độ | UNRESOLVED khi không còn nguồn |
+| AC11 | Search lỗi | Vẫn fallback GIS nếu còn |
+| AC12 | UNRESOLVED của VADS | Vẫn geocode được theo wardCode |
+| AC13 | Căn hộ cùng toà | Cùng building thì cùng vị trí BUILDING |
+| AC14 | Phân cấp | Khớp cha thay con phải trả hai entityType, isFallback=true và lý do |
+| AC15 | Chống chọn nhầm | Không chấp nhận sai mã, sai cha hoặc sai đường dù điểm cao |
+| AC16 | Tích hợp | Đối chiếu snapshot normalize và phản hồi Address Search thực tế theo mục 6.2 |
+| AC17 | Timeout | Cả hai phase dùng chung giới hạn 60 giây mỗi request, bao gồm LLM |
+
+---
+
+# 25. Core Technical Decisions
+
+1. Geocoding đứng sau VADS, không chuẩn hoá lại.
+2. API chỉ chạy khi Appointment Service cần tìm vị trí.
+3. Tâm bbox dùng để ưu tiên tìm kiếm. Kiểm tra polygon trước khi ghim.
+4. API đặt cùng service VADS.
+5. Chỉ gọi `GET /api/map/geo/address-search`.
+6. Không truyền `province`/`commune`; phạm vi đi bằng `bbox` + polygon `gis_wards`.
+7. Có toà thì ghim toà.
+8. Rule-based ở Phase 1; LLM chừa sẵn cho Phase 2.
+9. Acceptance Controller quyết định cuối.
+10. Nếu không có điểm xã hợp lệ, thử điểm tỉnh trước khi trả UNRESOLVED.
+11. Precision độc lập với confidence.
+12. Không bịa toạ độ.
+13. Không sửa code chuẩn hoá địa chỉ.
+14. Không ghi thư viện; Appointment Service lưu vị trí lịch hẹn.
+15. Không có luồng người xác nhận pin.
+
+---
+
+# 26. Kết luận
+
+`/api/v1/geocoding/resolve` biến snapshot địa chỉ đã chuẩn hoá thành một điểm dùng được cho lịch hẹn.
+
+Việc khó nằm ở chỗ lập query đúng đối tượng, chọn đúng candidate trong xã, và hạ cấp minh bạch khi dữ liệu OSM/Overture không đủ.
+
+Hệ thống ưu tiên vị trí cụ thể nhất tìm được, luôn cố gắng trả về một điểm, và nói rõ điểm đó là toà, số nhà, ngõ, đường hay chỉ là xã.
+
+---
+
+# 27. Quyết định đã chốt
+
+| ID | Nội dung | Kết luận |
+|---|---|---|
+| Q1 | Vị trí API | Cùng `vietnamese_administrative_units` |
+| Q2 | Search API | Chỉ `GET /api/map/geo/address-search`; không truyền `province`/`commune`; lọc bằng `bbox` |
+| Q3 | Fallback WARD | Tâm bbox nằm trong xã hoặc điểm đại diện đã kiểm tra theo mục 10.3 |
+| Q4 | Biên xã | Dùng GIS nội bộ / `gis_wards.geom` khi cần lọc polygon |
+| Q5 | Fallback PROVINCE | Có, khi xã thiếu GIS |
+| Q6 | VADS `UNRESOLVED` | Vẫn geocode theo `partialNormalized`; hết thành phần thì fallback WARD |
+| Q7 | Ghi thư viện | Không làm trong Geocoding Engine |
+| Q8 | Xác nhận pin | Không có |
+| Q9 | LLM | Chưa làm Phase 1; chừa interface cho Phase 2 |
+| Q10 | ORGANIZATION | Precision riêng; hành vi ghim giống BUILDING |
+| Q11 | Thiếu số nhà trên nguồn | Được ghim STREET, `isFallback = true` |
+| Q12 | Timeout tổng | 60 giây |
+| R1 | Code VADS | Không sửa phần chuẩn hoá |
+
+Trước khi nghiệm thu Phase 1, kiểm tra contract thực tế theo mục 6.2 và 15, cùng bộ ca kiểm thử tại mục 22.

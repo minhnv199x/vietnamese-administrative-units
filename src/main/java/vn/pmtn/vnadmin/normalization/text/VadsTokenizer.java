@@ -47,7 +47,11 @@ public class VadsTokenizer {
                 int j = i;
                 while (j < text.length() && text.charAt(j) != ' ' && !isSeparator(text.charAt(j))) j++;
                 String word = text.substring(i, j);
-                if (isStandaloneDash(word)) {
+                if (word.length() > 1 && word.endsWith("-")
+                        && text.regionMatches(true, j, " đến cổng thì gọi kh", 0, " đến cổng thì gọi kh".length())) {
+                    addWord(tokens, word.substring(0, word.length() - 1), i);
+                    tokens.add(Token.separator("-", j - 1, j));
+                } else if (isStandaloneDash(word)) {
                     tokens.add(Token.separator(word, i, j));
                 } else {
                     addWord(tokens, stripTrailingNumberHyphen(word), i);

@@ -1,0 +1,121 @@
+# Reviewed exact matches: ward|full name|optional number|street
+00592|vinhomes gardenia||hàm nghi
+09556|park city||lê trọng tấn
+00592|vinhome gardenia||hàm nghi
+00367|thống nhất|82|nguyễn tuân
+00367|ban cơ yếu chính phủ|43|lê văn lương
+00592|hoàng thành pearl|55|nguyễn văn giáp
+09556|booyoung||vũ trọng khánh
+00367|the legacy|10|lê văn thiêm
+00619|vinaconex 7|136|hồ tùng mậu
+00175|mandarin garden||hoàng minh giám
+09556|the pride||nguyễn thanh bình
+00367|legacy|10|lê văn thiêm
+00367|bắc hà|15|tố hữu
+00367|việt đức complex|39|lê văn lương
+00637|vinaconex 3||cương kiên
+00190|tân hoàng minh|36|hoàng cầu
+00592|an bình plaza|97|trần bình
+00592|sun square|21|lê đức thọ
+00622|văn phòng quốc hội||trịnh văn bô
+00118|hc golden city|319|hồng tiến
+00175|vimeco||nguyễn chánh
+00322|hòa phát|99|tân mai
+00367|hapulico|81|vũ trọng phụng
+00367|mỹ sơn|62|nguyễn huy tưởng
+00637|roman plaza||tố hữu
+09556|the pride||tố hữu
+00166|mandarin garden||hoàng minh giám
+00283|sunshine garden||dương văn bé
+00592|hd mon||hàm nghi
+00592|the manor||đỗ đình thiện
+00602|bộ công an|43|phạm văn đồng
+00103|tân hoàng minh|59|xuân diệu
+00166|udic complex||hoàng đạo thuý
+00367|royal city||nguyễn trãi
+00103|hdi tây hồ|158|võ chí công
+00235|tân hoàng minh|36|hoàng cầu
+00256|sunshine garden||dương văn bé
+00316|eco lake view|32|đại từ
+00367|handiresco|31|lê văn lương
+00367|hapulico|85|vũ trọng phụng
+00611|kosmo tây hồ|161|xuân la
+00160|bắc hà|30|phạm văn đồng
+00160|element||nguyễn văn huyên
+00175|d'capitale|119|trần duy hưng
+00175|vimeco||tú mỡ
+00331|feliz homes|297|hoàng mai
+00592|skylake||phạm hùng
+00637|c14 bắc hà||tố hữu
+00637|mhd trung văn|29|tố hữu
+09886|icid complex||lê trọng tấn
+00175|trung yên 1|58a|trung kính
+00316|bea sky||phạm tu
+00367|c37 bắc hà|17|tố hữu
+00367|diamond flower tower|48|lê văn lương
+00592|mỹ đình plaza|138|trần bình
+00592|roman plaza||tố hữu
+09556|bình vượng|200|quang trung
+00283|times city||minh khai
+00367|times tower|35|lê văn lương
+00592|bắc hà|15|tố hữu
+00592|vinaconex 3||cương kiên
+00643|eco green city|286|nguyễn xiển
+00643|nàng hương|583|nguyễn trãi
+00008|metropolis|29|liễu giai
+00145|bình minh|93|đức giang
+00166|bonanza|23|duy tân
+00166|paragon|181|trần quốc vượng
+00166|the west|265|cầu giấy
+00166|vimeco||tú mỡ
+00331|hồng hà|89|thịnh liệt
+00592|vinhome skylake||phạm hùng
+00637|the light||tố hữu
+09556|westa|102|trần phú
+00103|vườn đào|689|lạc long quân
+00166|mhdi|60|hoàng quốc việt
+00256|kinh đô|93|lò đúc
+00331|eco lake view|32|đại từ
+00331|feliz homes|279|hoàng mai
+00331|gelexia riverside|885|tam trinh
+00367|hà nội center point|27|lê văn lương
+00592|c37 bắc hà|17|tố hữu
+00592|garden hill|99|trần bình
+00008|ladeco|266|đội cấn
+00103|kosmo tây hồ|161|xuân la
+00103|sun grand city|69b|thụy khuê
+00127|bình minh|93|đức giang
+00322|feliz homes|297|hoàng mai
+00367|adg|37|lê văn thiêm
+00592|capital elite|18|phạm hùng
+00592|mhdi|89|lê đức thọ
+00592|the garden hill|99|trần bình
+00637|ecolife capitol|58|tố hữu
+00103|golden westlake|162a|hoàng hoa thám
+00103|tân hoàng minh|298|võ chí công
+00145|northern diamond|99|đàm quang trung
+00166|paragon|86|duy tân
+00166|the capital|119|trần duy hưng
+00190|hoàng cầu skyline|36|hoàng cầu
+00367|royalcity|72a|nguyễn trãi
+00592|bắc hà|17|tố hữu
+00592|sunshine center|16|phạm hùng
+00602|thái hà bộ công an|43|phạm văn đồng
+00619|greenstar|234|phạm văn đồng
+00004|lancaster|20|núi trúc
+00008|capital place|29|liễu giai
+00145|lotus|190|sài đồng
+00175|dcapitale|119|trần duy hưng
+00235|geleximco|36|hoàng cầu
+00352|imperial plaza|360|giải phóng
+00367|việt đức complex|164|khuất duy tiến
+00592|flc complex|36|phạm hùng
+00008|vinhomes metropolis|29|liễu giai
+00025|lancaster|20|núi trúc
+00103|tân hoàng minh|659|lạc long quân
+00160|mhdi|60|hoàng quốc việt
+00166|bắc hà|30|phạm văn đồng
+00166|ctm|299|cầu giấy
+00166|thái nam|22d|dương đình nghệ
+00235|skyline|36|hoàng cầu
+00283|helios|75|tam trinh

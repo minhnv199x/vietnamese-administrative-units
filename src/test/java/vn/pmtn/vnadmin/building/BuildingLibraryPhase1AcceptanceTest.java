@@ -67,8 +67,8 @@ class BuildingLibraryPhase1AcceptanceTest {
     class GroupA {
 
         @Test
-        @DisplayName("A1 Toà Gemek 2 rồi Chung cư Gemek 2 → cùng mã; ≥2 alias")
-        void a1_toaThenChungCuSameId() {
+        @DisplayName("A1 Toà Gemek 2 rồi Chung cư Gemek 2 → hai mã theo loại")
+        void a1_toaThenChungCuDifferentIds() {
             NormalizationResult toa = normalize(
                     "Toà Gemek 2, Khu đô thị Nam An Khánh",
                     "Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội");
@@ -79,8 +79,10 @@ class BuildingLibraryPhase1AcceptanceTest {
                     "Chung cư Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội");
             BuildingAttachment a2 = attach(cc);
 
-            assertThat(a2.buildingId()).isEqualTo(a1.buildingId());
-            assertThat(buildingsWithKey("gemek2")).isEqualTo(1);
+            assertThat(a2.buildingId()).isNotEqualTo(a1.buildingId());
+            assertThat(attach(cc).buildingId()).isEqualTo(a2.buildingId());
+            assertThat(attach(toa).buildingId()).isEqualTo(a1.buildingId());
+            assertThat(buildingsWithKey("gemek2")).isEqualTo(2);
             assertThat(store.aliases()).hasSizeGreaterThanOrEqualTo(2);
             assertThat(store.aliases().values())
                     .extracting(BuildingAlias::getAliasRaw)
@@ -144,12 +146,12 @@ class BuildingLibraryPhase1AcceptanceTest {
     }
 
     @Nested
-    @DisplayName("B — Không tách vì Toà / Chung cư")
+    @DisplayName("B — Phân biệt Toà / Chung cư")
     class GroupB {
 
         @Test
-        @DisplayName("B1 không tồn tại 2 bản ghi cùng match_key gemek2 chỉ khác role")
-        void b1_noDuplicateForLabelRole() {
+        @DisplayName("B1 cùng match_key gemek2 vẫn giữ đúng loại")
+        void b1_keepDistinctTypes() {
             attach(normalize(
                     "Toà Gemek 2, Khu đô thị Nam An Khánh",
                     "Toà Gemek 2, Khu đô thị Nam An Khánh, Xã An Khánh, Thành phố Hà Nội"));
@@ -160,7 +162,9 @@ class BuildingLibraryPhase1AcceptanceTest {
             long gemek2 = store.buildings().values().stream()
                     .filter(b -> "gemek2".equals(b.getMatchKey()))
                     .count();
-            assertThat(gemek2).isEqualTo(1);
+            assertThat(gemek2).isEqualTo(2);
+            assertThat(store.buildings().values()).filteredOn(b -> "gemek2".equals(b.getMatchKey()))
+                    .extracting(b -> b.getBuildingType()).containsExactlyInAnyOrder("BUILDING", "COMPLEX");
         }
     }
 
@@ -235,6 +239,27 @@ class BuildingLibraryPhase1AcceptanceTest {
     @Nested
     @DisplayName("E — Không tạo rác")
     class GroupE {
+        @Test
+        void addressLikeComplexRetainsTypeWithoutIdentity() {
+            String raw = "Chung cư Số 10 Hoa Lư";
+            var result = normalize(raw, raw + ", Xã An Khánh, Thành phố Hà Nội");
+            var address = new vn.pmtn.vnadmin.normalization.RecognizedComponent(
+                    vn.pmtn.vnadmin.normalization.rules.ComponentType.BUILDING, "Chung cư", "Số 10 Hoa Lư",
+                    raw, raw, "Số 10 Hoa Lư", 0, raw.length(), null, 0, null);
+            assertThat(BuildingLibraryService.componentTypeOf(address, null)).isEqualTo("COMPLEX");
+            assertThat(library.resolveAfterNormalize(result)).isEmpty();
+        }
+
+        @Test
+        void numericTowerOnlyWithinComplex() {
+            for (String raw : java.util.List.of("Toà 3", "Toà 3, Chung cư Gemek", "Toà 3, Chung cư Gemek",
+                    "Toà 3, Chung cư Home City")) {
+                library.resolveAfterNormalize(normalize(raw, raw + ", Xã An Khánh, Thành phố Hà Nội"));
+            }
+            assertThat(store.buildings().values()).filteredOn(b -> "3".equals(b.getName()))
+                    .extracting(b -> b.getParentBuildingId()).hasSize(2).doesNotContainNull().doesNotHaveDuplicates();
+        }
+
 
         @Test
         @DisplayName("E1 match_key chỉ còn số → không tạo")

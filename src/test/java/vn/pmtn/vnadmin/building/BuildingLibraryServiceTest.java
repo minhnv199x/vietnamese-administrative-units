@@ -10,6 +10,32 @@ import vn.pmtn.vnadmin.building.entity.Building;
 class BuildingLibraryServiceTest {
 
     @Test
+    void blockDescriptionDoesNotCreateLibraryIdentity() {
+        String value = "Bán Thịt Chợ Đồng Quang";
+        var block = new vn.pmtn.vnadmin.normalization.RecognizedComponent(
+                vn.pmtn.vnadmin.normalization.rules.ComponentType.BLOCK, "Khối", value, value,
+                value, value, 0, value.length(), null, 0, null);
+        assertThat(BuildingLibraryService.toNode(block)).isNull();
+    }
+
+    @Test
+    void rejectsBadAncestorsAndCycles() {
+        var store = new InMemoryBuildingLibraryStore();
+        var complex = store.seedVerified("An Bình", "COMPLEX", "anbinh", "01", "01", "An Bình");
+        complex.setBuildingType("COMPLEX");
+        var tower = store.seedVerified("A5", "BUILDING", "a5", "01", "01", "A5");
+        tower.setBuildingType("BUILDING");
+        tower.setParentBuildingId(complex.getId());
+        assertThat(BuildingLibraryService.validParent(store, "01", 40, tower.getId())).isTrue();
+        assertThat(BuildingLibraryService.validParent(store, "01", 30, tower.getId())).isFalse();
+        assertThat(BuildingLibraryService.validParent(store, "02", 40, tower.getId())).isFalse();
+        complex.setParentBuildingId(tower.getId());
+        assertThat(BuildingLibraryService.validParent(store, "01", 40, tower.getId())).isFalse();
+        complex.setParentBuildingId(999);
+        assertThat(BuildingLibraryService.validParent(store, "01", 40, tower.getId())).isFalse();
+    }
+
+    @Test
     void buildingMatchKeyCollapsesNoiseAndSpacing() {
         assertThat(BuildingLibraryService.buildingMatchKey("Gemek 2")).isEqualTo("gemek2");
         assertThat(BuildingLibraryService.buildingMatchKey("GEMEK2")).isEqualTo("gemek2");

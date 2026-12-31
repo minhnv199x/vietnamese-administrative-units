@@ -279,6 +279,8 @@ public final class AutocompleteQueryParser {
         }
 
         public String componentTypeName() {
+            if (fragmentType == ComponentType.URBAN_AREA) return "PROJECT";
+            if (fragmentType == ComponentType.STAIRCASE) return "UNIT_BLOCK";
             return fragmentType == null ? null : fragmentType.name();
         }
 

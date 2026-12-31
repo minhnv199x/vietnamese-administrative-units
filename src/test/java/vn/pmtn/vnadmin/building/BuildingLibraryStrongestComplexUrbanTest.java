@@ -32,6 +32,16 @@ class BuildingLibraryStrongestComplexUrbanTest {
     }
 
     @Test
+    void wrongTypeAliasCannotHideCorrectKey() {
+        var wrong = seedTower("Gemek 2", "Chung cư Gemek 2", 55, 100);
+        wrong.setBuildingType("BLOCK");
+        var correct = seedComplex("Gemek 2", "Gemek", 1, 101);
+        var match = attachBuilding(normalize("Chung cư Gemek 2"));
+        assertThat(match.buildingId()).isEqualTo(correct.getId());
+        assertThat(countKey("gemek2")).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("S1 hai Chung cư TSQ khác cha → gắn usage cao hơn, không tạo thêm")
     void s1_duplicateComplexPicksHigherUsage() {
         Building weak = seedComplex("TSQ", "Chung cư TSQ", 3, 100);
@@ -106,17 +116,17 @@ class BuildingLibraryStrongestComplexUrbanTest {
     }
 
     @Test
-    @DisplayName("T2 Chung cư Gemek 2 cùng tập match_key → cùng bản mạnh nhất với T1")
-    void t2_complexAliasPicksSameStrongestTowerKey() {
+    @DisplayName("T2 Chung cư Gemek 2 cùng tập match_key → không nhận ID của Toà")
+    void t2_complexIgnoresStrongestTower() {
         seedTower("Gemek 2", "Toà Gemek 2", 3, 100);
         Building strong = seedTower("Gemek 2", "Toà Gemek 2", 55, 101);
 
         BuildingAttachment tower = attachBuilding(normalize("Toà Gemek 2"));
         BuildingAttachment complex = attachBuilding(normalize("Chung cư Gemek 2"));
 
-        assertThat(complex.buildingId()).isEqualTo(tower.buildingId());
-        assertThat(complex.buildingId()).isEqualTo(strong.getId());
-        assertThat(countKey("gemek2")).isEqualTo(2);
+        assertThat(tower.buildingId()).isEqualTo(strong.getId());
+        assertThat(complex.buildingId()).isNotEqualTo(tower.buildingId());
+        assertThat(countKey("gemek2")).isEqualTo(3);
     }
 
     @Test

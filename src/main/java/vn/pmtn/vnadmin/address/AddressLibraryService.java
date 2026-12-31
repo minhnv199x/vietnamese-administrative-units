@@ -1,6 +1,11 @@
 package vn.pmtn.vnadmin.address;
 
-import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
+import vn.pmtn.vnadmin.address.entity.AddressComponent;
+import vn.pmtn.vnadmin.building.BuildingAttachment;
+import vn.pmtn.vnadmin.building.BuildingLibraryService;
+import vn.pmtn.vnadmin.normalization.RecognizedComponent;
 import org.springframework.stereotype.Service;
 import vn.pmtn.vnadmin.address.entity.Address;
 import vn.pmtn.vnadmin.address.entity.AddressAlias;
@@ -29,7 +34,7 @@ public class AddressLibraryService {
         boolean normalized = result.status() == NormalizationStatus.NORMALIZED
                 && result.normalizedDetailAddress() != null
                 && !result.normalizedDetailAddress().isBlank();
-        AddressAttachment attachment = resolve(new AddressResolveRequest(
+        return resolve(new AddressResolveRequest(
                 selected.provinceCode(),
                 selected.provinceFullName(),
                 selected.wardCode(),
@@ -38,11 +43,33 @@ public class AddressLibraryService {
                 normalized ? result.normalizedDetailAddress() : null,
                 normalizationVersion,
                 normalized));
-        if (normalized && attachment != null && attachment.addressId() != null) {
-            Address address = store.findById(attachment.addressId());
-            store.replaceComponents(address, result.components() == null ? List.of() : result.components());
+    }
+
+    public void saveComponents(Integer addressId, NormalizationResult result,
+                               Map<RecognizedComponent, BuildingAttachment> buildings) {
+        if (result.status() == NormalizationStatus.NORMALIZED && result.normalizedDetailAddress() != null
+                && !result.normalizedDetailAddress().isBlank()) {
+            Address address = store.findById(addressId);
+            if (address == null) return;
+            var rows = new ArrayList<AddressComponent>();
+            if (result.components() != null) {
+                for (var component : result.components()) {
+                    if (component == null || component.text() == null || component.text().isBlank()) continue;
+                    var building = buildings.get(component);
+                    var row = new AddressComponent();
+                    row.setAddressId(address.getId());
+                    row.setWardCode(address.getWardCode());
+                    row.setComponentType(BuildingLibraryService.componentTypeOf(component, building));
+                    row.setBuildingId(building == null ? null : building.buildingId());
+                    row.setSeq(rows.size());
+                    row.setLabel(component.label());
+                    row.setValue(component.value());
+                    row.setText(component.text().trim());
+                    rows.add(row);
+                }
+            }
+            store.replaceComponents(address, rows);
         }
-        return attachment;
     }
 
     public AddressAttachment resolve(AddressResolveRequest request) {

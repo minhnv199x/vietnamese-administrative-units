@@ -57,7 +57,7 @@ public class VadsAddressNormalizer {
         SanitizedInput detail = sanitize(detailForParse, selected, DETAIL_FIELD);
         List<Segment> segments = segmenter.segment(detail.tokens(), detail.removed());
         RecognitionResult recognition = recognizer.recognize(detail.text(), detail.tokens(), segments,
-                selected.provinceCode());
+                selected.provinceCode(), selected.wardCode());
 
         List<VadsWarning> warnings = new ArrayList<>();
         List<AdminMention> mentions = new ArrayList<>(detail.mentions());
@@ -77,7 +77,9 @@ public class VadsAddressNormalizer {
             seen.add(VadsText.foldKey(noise));
         }
         addInstructionRemoved(warnings, seen, DETAIL_FIELD, detail);
-        for (SideContent side : detail.sideContents()) {
+        List<SideContent> sideContents = new ArrayList<>(detail.sideContents());
+        sideContents.addAll(recognition.sideContents());
+        for (SideContent side : sideContents) {
             warnings.add(nonAddressFromSide(DETAIL_FIELD, side));
             seen.add(VadsText.foldKey(side.text()));
         }
@@ -150,7 +152,7 @@ public class VadsAddressNormalizer {
                 legacy.isEmpty() ? null : String.join(", ", legacy),
                 ruleTrace,
                 detail.removedContent(),
-                detail.sideContents());
+                List.copyOf(sideContents));
     }
 
     private static void addInstructionRemoved(List<VadsWarning> warnings, Set<String> seen, String field,

@@ -1,0 +1,302 @@
+# Hanoi only. ward (* for province fallback)|number|street
+*|102|tran phu
+*|102|truong chinh
+*|106|hoang quoc viet
+*|120|dinh cong
+*|124|xuan thuy
+*|136|ho tung mau
+*|138|tran binh
+*|145|ho me tri
+*|165|tran hoa
+*|17|to huu
+*|176|dinh cong
+*|18|pham hung
+*|180|dinh thon
+*|19|to huu
+*|210|quang trung
+*|219|trung kinh
+*|232|pham van dong
+*|234|pham van dong
+*|25|le van luong
+*|265|cau giay
+*|27|le van luong
+*|279|hoang mai
+*|282|linh nam
+*|282|nguyen huy tuong
+*|297|hoang mai
+*|30|pham van dong
+*|302|cau giay
+*|319|hong tien
+*|32|dai tu
+*|344|kim nguu
+*|35|le van thiem
+*|36|hoang cau
+*|360|giai phong
+*|368b|quang trung
+*|37|le trong tan
+*|390|nguyen van cu
+*|430|cau am
+*|44|trieu khuc
+*|44|yen phu
+*|440|vinh hung
+*|458|minh khai
+*|460|khuong dinh
+*|48|ngoc hoi
+*|53|trieu khuc
+*|583|nguyen trai
+*|58a|trung kinh
+*|61|nguy nhu kon tum
+*|61|nguyen van giap
+*|63|le van luong
+*|66|com vong
+*|66|kim giang
+*|66|trung van
+*|72|nguyen trai
+*|72a|nguyen trai
+*|78|giai phong
+*|79|ngoc hoi
+*|87|linh nam
+*|885|tam trinh
+*|89|le duc tho
+*|93|duc giang
+*|99|tan mai
+00004|11|cua bac
+00004|17|ngoc khanh
+00004|44|yen phu
+00008|266|doi can
+00070|40|trang thi
+00103|298|vo chi cong
+00103|659a|lac long quan
+00103|677|lac long quan
+00103|699|lac long quan
+00118|158|nguyen son
+00118|19|ngoc lam
+00118|319|hong tien
+00118|390|nguyen van cu
+00127|101|luu khanh dam
+00136|15|hoang the thien
+00136|190|sai dong
+00136|250|phuc loi
+00136|88|nguyen lam
+00145|135|gia quat
+00145|16|huynh van nghe
+00145|319|hong tien
+00145|390|nguyen van cu
+00145|537|bat khoi
+00145|90|gia quat
+00145|93|duc giang
+00145|99|dam quang trung
+00160|100|hoang quoc viet
+00160|106|hoang quoc viet
+00160|110|cau giay
+00160|23|nguyen van huyen
+00160|30|pham van dong
+00160|60|hoang quoc viet
+00166|107|nguyen phong sac
+00166|110|cau giay
+00166|116|trung kinh
+00166|117|tran duy hung
+00166|124|xuan thuy
+00166|130|xuan thuy
+00166|139|cau giay
+00166|16|pham hung
+00166|173|xuan thuy
+00166|19|duy tan
+00166|219|trung kinh
+00166|241|xuan thuy
+00166|265|cau giay
+00166|27|tran duy hung
+00166|30|pham van dong
+00166|302|cau giay
+00166|335|cau giay
+00166|58a|trung kinh
+00166|60|khuc thua du
+00166|66|com vong
+00166|82|dich vong hau
+00166|86|duy tan
+00166|87|khuc thua du
+00175|11|vu pham ham
+00175|116|trung kinh
+00175|167|trung kinh
+00175|177|trung kinh
+00175|193|trung kinh
+00175|219|trung kinh
+00175|46|le van luong
+00175|58a|trung kinh
+00175|63|le van luong
+00190|170|la thanh
+00190|34|hoang cau
+00190|36|hoang cau
+00199|105|lang ha
+00229|102|truong chinh
+00229|78|giai phong
+00229|97|pham ngoc thach
+00235|102|thai thinh
+00235|102|truong chinh
+00235|15a|phuong mai
+00235|16|lang ha
+00235|165|thai ha
+00235|36|hoang cau
+00235|78|giai phong
+00235|93|lang ha
+00256|10|hoa lu
+00256|191|ba trieu
+00256|23|tho lao
+00256|29|tho lao
+00256|42|thanh nhan
+00256|42a|thanh nhan
+00256|458|minh khai
+00256|459c|bach mai
+00256|55|le dai hanh
+00256|78|giai phong
+00256|85|ba trieu
+00283|122|vinh tuy
+00283|423|minh khai
+00283|458|minh khai
+00283|536|minh khai
+00283|87|linh nam
+00292|125d|minh khai
+00292|158|vo chi cong
+00292|161|xuan la
+00292|279|hoang mai
+00292|344|kim nguu
+00292|360|giai phong
+00292|459|bach mai
+00301|440|vinh hung
+00316|21|dai tu
+00316|250|trinh dinh cuu
+00316|282|kim giang
+00316|32|dai tu
+00316|66|kim giang
+00322|124|minh khai
+00322|151|nguyen duc canh
+00322|250|minh khai
+00322|279|hoang mai
+00322|297|hoang mai
+00322|99|tan mai
+00328|282|linh nam
+00331|120|dinh cong
+00331|1277|giai phong
+00331|161|ngoc hoi
+00331|165|tran hoa
+00331|21|dai tu
+00331|279|hoang mai
+00331|282|linh nam
+00331|297|hoang mai
+00331|32|dai tu
+00331|360|giai phong
+00331|440|vinh hung
+00331|87|linh nam
+00331|885|tam trinh
+00331|897|giai phong
+00331|987|tam trinh
+00331|99|tan mai
+00337|48|ngoc hoi
+00337|79|ngoc hoi
+00340|79|ngoc hoi
+00340|885|tam trinh
+00352|120|dinh cong
+00352|176|dinh cong
+00352|55|phuong liet
+00352|96a|dinh cong
+00364|129|nguyen trai
+00364|275|nguyen trai
+00364|283|khuong trung
+00364|349|vu tong phan
+00364|460|khuong dinh
+00367|143|nguyen tuan
+00367|145|ho me tri
+00367|17|to huu
+00367|19|to huu
+00367|21|le van luong
+00367|25|le van luong
+00367|27|le van luong
+00367|282|nguyen huy tuong
+00367|285|khuat duy tien
+00367|287|khuat duy tien
+00367|35|le van thiem
+00367|44|trieu khuc
+00367|460|khuong dinh
+00367|47|nguyen tuan
+00367|53|trieu khuc
+00367|54|le van luong
+00367|57|vu trong phung
+00367|583|nguyen trai
+00367|61|nguy nhu kon tum
+00367|62|nguyen huy tuong
+00367|69|vu trong phung
+00367|72|nguyen trai
+00367|72a|nguyen trai
+00367|83|vu trong phung
+00367|90|nguyen tuan
+00592|136|ho tung mau
+00592|138|tran binh
+00592|145|ho me tri
+00592|15|ham nghi
+00592|15|to huu
+00592|17|to huu
+00592|18|nguyen co thach
+00592|18|pham hung
+00592|180|dinh thon
+00592|19|to huu
+00592|199|ho tung mau
+00592|24|nguyen co thach
+00592|30|tran huu duc
+00592|32|cau dien
+00592|43|co nhue
+00592|47|luu huu phuoc
+00592|55|nguyen van giap
+00592|61|nguyen van giap
+00592|66|trung van
+00592|68|nguyen co thach
+00592|84|xuan phuong
+00592|89|le duc tho
+00592|99|me tri
+00592|99|tran binh
+00598|55|yen noi
+00602|43|co nhue
+00602|521|co nhue
+00611|323|xuan dinh
+00611|397|pham van dong
+00613|298|cau dien
+00619|101|cau dien
+00619|136|ho tung mau
+00619|165|mai dich
+00619|22|cau dien
+00619|232|pham van dong
+00619|234|pham van dong
+00619|33|cau dien
+00622|33|cau dien
+00634|272|huu hung
+00637|145|ho me tri
+00637|163|dai mo
+00637|17|to huu
+00637|19|to huu
+00637|400|luong the vinh
+00637|58|to huu
+00637|66|trung van
+00637|91|dai mo
+00643|286|nguyen xien
+00643|53|trieu khuc
+00643|583|nguyen trai
+09556|102|tran phu
+09556|102|tran phu ha dong
+09556|103|nguyen khuyen
+09556|104|tran phu
+09556|105|chu van an
+09556|108|tran phu ha dong
+09556|112|tran phu
+09556|123|to hieu
+09556|16|tran phu
+09556|17|nguyen van loc
+09556|180|thanh binh
+09556|197|tran phu
+09556|206|thanh binh
+09556|210|quang trung
+09556|263|phung hung
+09556|28a|le trong tan
+09556|368b|quang trung
+09556|37|le trong tan
+09556|430|cau am
+09556|69|to huu
+09886|37|le trong tan

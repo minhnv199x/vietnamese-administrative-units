@@ -24,6 +24,9 @@ public class AddressComponent {
     @Column(name = "component_type", nullable = false, length = 40)
     private String componentType;
 
+    @Column(name = "building_id")
+    private Integer buildingId;
+
     @Column(nullable = false)
     private int seq;
 
@@ -43,6 +46,8 @@ public class AddressComponent {
     public String getWardCode() { return wardCode; }
     public void setWardCode(String wardCode) { this.wardCode = wardCode; }
     public String getComponentType() { return componentType; }
+    public Integer getBuildingId() { return buildingId; }
+    public void setBuildingId(Integer buildingId) { this.buildingId = buildingId; }
     public void setComponentType(String componentType) { this.componentType = componentType; }
     public int getSeq() { return seq; }
     public void setSeq(int seq) { this.seq = seq; }

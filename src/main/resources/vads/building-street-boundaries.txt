@@ -1,0 +1,126 @@
+# Reviewed address endings from comma/explicit-number variants in data-9.csv.
+# Province | last words of building name | house number | street (no inferred street label).
+# Keep numbers inside names on the left. Do not add ambiguous number/street pairs alone.
+01|Home City|177|Trung Kính
+01|Homecity|177|Trung Kính
+01|Diamond Residence|25|Lê Văn Lương
+01|Diamond|25|Lê Văn Lương
+01|Florence|28|Trần Hữu Dực
+01|HH2|90|Nguyễn Tuân
+01|HH1|90|Nguyễn Tuân
+01|Park 8|458|Minh Khai
+01|Times City|458|Minh Khai
+01|Royal City|72A|Nguyễn Trãi
+01|Summer 2|47|Nguyễn Tuân
+01|SP|47|Nguyễn Tuân
+01|MHD|29|Tố Hữu
+01|Legend|82|Ngụy Như Kon Tum
+01|@home|987|Tam Trinh
+01|A4|232|Phạm Văn Đồng
+01|Dolphin|28|Trần Bình
+01|Dolphin Plaza|28|Trần Bình
+01|Hapro|11B|Cát Linh
+01|HPC|105|Nguyễn Thanh Bình
+01|Nam Đô|609|Trương Định
+01|Green Star|234|Phạm Văn Đồng
+01|Vinaconex 1|289A|Khuất Duy Tiến
+01|Discovery Complex|302|Cầu Giấy
+01|Discovery|302|Cầu Giấy
+01|Goldmark City|136|Hồ Tùng Mậu
+01|Goldmarkcity|136|Hồ Tùng Mậu
+01|Gold Mark City|136|Hồ Tùng Mậu
+01|Sky Garden|423|Minh Khai
+01|Imperia|423|Minh Khai
+01|Ecolife|58|Tố Hữu
+01|Ecolife Capital|58|Tố Hữu
+01|Rose Town|79|Ngọc Hồi
+01|An Bình City|232|Phạm Văn Đồng
+01|An Bình|232|Phạm Văn Đồng
+01|Imperia Garden|203|Nguyễn Huy Tưởng
+01|Imperia|203|Nguyễn Huy Tưởng
+01|Imperia Garden|143|Nguyễn Tuân
+01|Imperia|143|Nguyễn Tuân
+01|Golden Palm|21|Lê Văn Lương
+01|Ecogreen|286|Nguyễn Xiển
+01|Eco Green|286|Nguyễn Xiển
+01|Hoàng Huy|275|Nguyễn Trãi
+01|Thái Hà|43|Phạm Văn Đồng
+01|Green City|505|Minh Khai
+01|Hòa Bình|505|Minh Khai
+01|Mipec|229|Tây Sơn
+01|Pandora|53|Triều Khúc
+01|FLC|265|Cầu Giấy
+01|FLC|418|Quang Trung
+01|Samsora|105|Chu Văn An
+01|Tây Hà|19|Tố Hữu
+01|Ecolake View|32|Đại Từ
+01|Aqua|44|Yên Phụ
+01|Aqua Central|44|Yên Phụ
+01|Kosmo|161|Xuân La
+01|Thống Nhất Complex|82|Nguyễn Tuân
+01|Hinode City|344|Kim Ngưu
+01|Hinode|344|Kim Ngưu
+01|Gelexia|885|Tam Trinh
+01|Gelexia|727|Tam Trinh
+01|Diamond|48|Lê Văn Lương
+01|Diamond Flower|48|Lê Văn Lương
+01|Skylight|125D|Minh Khai
+01|Gold Tower|275|Nguyễn Trãi
+01|Iris Garden|30|Trần Hữu Dực
+01|Sky Central|176|Định Công
+01|Helios Tower|75|Tam Trinh
+01|HDI|158|Võ Chí Công
+01|Green Pearl|378|Minh Khai
+01|Hồ Gươm Plaza|102|Trần Phú
+01|Unimax|210|Quang Trung
+01|Stellar Garden|35|Lê Văn Thiêm
+01|Golden Field|24|Nguyễn Cơ Thạch
+01|Time Tower|35|Lê Văn Lương
+01|King Palace|108|Nguyễn Trãi
+01|Rivera Park|69|Vũ Trọng Phụng
+01|SDU|143|Trần Phú
+01|Star City|23|Lê Văn Lương
+01|Starcity|23|Lê Văn Lương
+01|Sky City|88|Láng Hạ
+01|Osaka|48|Ngọc Hồi
+01|Horizon City|87|Lĩnh Nam
+01|Golden Land|275|Nguyễn Trãi
+01|Sunsquare|21|Lê Đức Thọ
+01|Eurowindow|27|Trần Duy Hưng
+01|Thăng Long Tower|33|Mạc Thái Tổ
+01|Royal City|72|Nguyễn Trãi
+01|Goldmark|136|Hồ Tùng Mậu
+01|Gold Mark|136|Hồ Tùng Mậu
+01|Goldseason|47|Nguyễn Tuân
+01|Rosetown|79|Ngọc Hồi
+01|Timescity|458|Minh Khai
+01|Time City|458|Minh Khai
+01|Timecity|458|Minh Khai
+01|Mipec|122|Xuân Thủy
+01|IPH|241|Xuân Thủy
+01|Bình Minh Garden|93|Đức Giang
+01|Green Stars|234|Phạm Văn Đồng
+01|Ecolakeview|32|Đại Từ
+01|Hapulico|83|Vũ Trọng Phụng
+01|Bộ Công An|282|Nguyễn Huy Tưởng
+01|Goldsilk|430|Cầu Am
+01|Goldsilk Complex|430|Cầu Am
+01|Geleximco|897|Giải Phóng
+01|BRG|25|Lê Văn Lương
+01|FLC Twin Towers|265|Cầu Giấy
+01|Centralpoint|219|Trung Kính
+01|Mandarin Garden 2|99|Tân Mai
+01|An Lạc|368B|Quang Trung
+01|Meco|102|Trường Chinh
+01|Startup Tower|91|Đại Mỗ
+01|Intracom|66|Trung Văn
+01|Imperia|360|Giải Phóng
+01|Capital Garden|102|Trường Chinh
+01|Berriver|390|Nguyễn Văn Cừ
+01|Berriver Jardin|390|Nguyễn Văn Cừ
+01|HC Golden|319|Hồng Tiến
+01|Geleximco Southern Star|897|Giải Phóng
+01|Sông Hồng|165|Thái Hà
+01|The Emerald|180|Đình Thôn
+01|Golden Palace|99|Mễ Trì
+01|Chợ Mơ|459|Bạch Mai

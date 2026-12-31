@@ -2,6 +2,10 @@ package vn.pmtn.vnadmin.address;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -59,7 +63,7 @@ class AddressNormalizeIntegrationTest {
 
         VadsRules rules = VadsRuleLoader.loadDefault();
         buildingStore = new InMemoryBuildingLibraryStore();
-        addressStore = new InMemoryAddressLibraryStore();
+        addressStore = spy(new InMemoryAddressLibraryStore());
         service = new AddressNormalizationService(
                 new SelectedAdministrativeUnitResolver(wardRepository, provinceRepository, unitRepository),
                 new VadsAddressNormalizer(rules, new FakeAdministrativeNameIndex()),
@@ -92,6 +96,51 @@ class AddressNormalizeIntegrationTest {
         assertThat(addressStore.components()).isNotEmpty();
         assertThat(addressStore.components()).extracting(c -> c.getComponentType())
                 .contains("HOUSE_NUMBER", "ALLEY", "STREET");
+    }
+
+    @Test
+    void componentFailureKeepsSelectedLocationAndAPersistedBuildingLink() {
+        doThrow(new IllegalStateException("component write failed")).when(addressStore)
+                .replaceComponents(any(), anyList());
+        var selected = normalizeHomeCity().selectedLocation();
+        assertThat(selected.ward()).isNotNull();
+        assertThat(selected.address().addressId()).isNotNull();
+        assertThat(selected.address().building().name()).isEqualTo("V1");
+        var stored = addressStore.addresses().get(selected.address().addressId());
+        assertThat(stored.getBuildingId()).isEqualTo(selected.address().building().buildingId());
+        assertThat(stored.getUsageCount()).isEqualTo(1);
+        assertThat(addressStore.components()).isEmpty();
+    }
+
+    @Test
+    void componentLockRetryDoesNotCountTheAddressTwice() {
+        doThrow(new org.springframework.dao.CannotAcquireLockException("temporary conflict"))
+                .doCallRealMethod().when(addressStore).replaceComponents(any(), anyList());
+        var selected = normalizeHomeCity().selectedLocation();
+        assertThat(addressStore.components()).hasSize(5);
+        assertThat(addressStore.addresses().get(selected.address().addressId()).getUsageCount()).isEqualTo(1);
+    }
+
+    private AddressNormalizeResponse normalizeHomeCity() {
+        String detail = "P2202 TÒA V1 CHUNG CƯ HOME CITY 177 TRUNG KÍNH";
+        return service.normalize(new AddressNormalizeRequest(detail, detail + ", Phường Láng, Thành phố Hà Nội", "00199"));
+    }
+
+    @Test
+    void storedComponentsMatchResponse() {
+        String detail = "P2202 TÒA V1 CHUNG CƯ HOME CITY 177 TRUNG KÍNH";
+        var request = new AddressNormalizeRequest(detail, detail + ", Phường Láng, Thành phố Hà Nội", "00199");
+        service.normalize(request);
+        var response = service.normalize(request);
+        var rows = addressStore.components();
+        assertThat(rows).extracting(c -> c.getComponentType())
+                .containsExactly("UNIT", "BUILDING", "COMPLEX", "HOUSE_NUMBER", "STREET");
+        assertThat(rows.get(2).getBuildingId()).isNotNull().isEqualTo(response.componentList().get(1).parentBuildingId());
+        for (var row : rows) {
+            var item = response.componentList().get(row.getSeq());
+            assertThat(row.getComponentType()).isEqualTo(item.type());
+            assertThat(row.getBuildingId()).isEqualTo(item.buildingId());
+        }
     }
 
     @Test

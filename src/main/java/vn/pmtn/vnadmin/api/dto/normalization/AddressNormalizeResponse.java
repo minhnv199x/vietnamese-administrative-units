@@ -29,7 +29,7 @@ public record AddressNormalizeResponse(
         String traceId,
         AdministrativeInfo administrative,
         SourceMetadata sourceMetadata,
-        /** Legacy flat list for debugging / gradual migration. */
+        /** Ordered components with library types and per-component building links. */
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ComponentItem> componentList,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UnresolvedItem> unresolvedComponents) {
 
@@ -46,13 +46,14 @@ public record AddressNormalizeResponse(
             @JsonInclude(JsonInclude.Include.NON_NULL) String locationSource,
             @JsonInclude(JsonInclude.Include.NON_NULL) Double latitude,
             @JsonInclude(JsonInclude.Include.NON_NULL) Double longitude,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Integer parentBuildingId) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer parentBuildingId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String buildingType) {
 
         /** Backward-compatible constructor for callers that do not attach building library data. */
         public ComponentValue(String value, String normalizedValue, String sourceText, Double confidence,
                               String verificationStatus, String source) {
             this(value, normalizedValue, sourceText, confidence, verificationStatus, source,
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null);
         }
 
         /** Building library attachment without parent (tests / older call sites). */
@@ -61,7 +62,7 @@ public record AddressNormalizeResponse(
                               Integer buildingId, String buildingStatus, String locationStatus,
                               String locationSource, Double latitude, Double longitude) {
             this(value, normalizedValue, sourceText, confidence, verificationStatus, source,
-                    buildingId, buildingStatus, locationStatus, locationSource, latitude, longitude, null);
+                    buildingId, buildingStatus, locationStatus, locationSource, latitude, longitude, null, null);
         }
     }
 
@@ -127,7 +128,9 @@ public record AddressNormalizeResponse(
     /** {@code start}/{@code end}: {@code [start, end)} in raw detail. */
     public record ComponentItem(String type, String label, String value, String text, String raw, int start, int end,
                                 String source,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) String structureStatus) {}
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String structureStatus,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) Integer buildingId,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) Integer parentBuildingId) {}
 
     public record AdminUnitItem(String code, String name, String fullName, String prefix) {}
 

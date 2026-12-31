@@ -95,7 +95,21 @@ public class AddressNormalizationService {
                 if (linked != null) address = linked;
             }
         } catch (RuntimeException ex) {
-            log.warn("Address library resolve failed; returning normalize without addressId: {}", ex.toString());
+            log.warn("Address lookup or building link failed, addressId={}",
+                    address == null ? null : address.addressId(), ex);
+        }
+        // The component index has its own transaction. Retrying it must not repeat address usage updates.
+        if (address != null && address.addressId() != null) {
+            Integer addressId = address.addressId();
+            var linkedComponents = buildings;
+            try {
+                retryOnLockConflict(() -> {
+                    addressLibrary.saveComponents(addressId, result, linkedComponents);
+                    return null;
+                });
+            } catch (RuntimeException ex) {
+                log.warn("Could not update address_component for addressId={}", addressId, ex);
+            }
         }
         if ((primary == null || primary.buildingId() == null)
                 && address != null && address.buildingId() != null) {
@@ -133,7 +147,7 @@ public class AddressNormalizationService {
                                         AddressAttachment address) {
         Map<RecognizedComponent, BuildingAttachment> safe =
                 buildings == null ? Map.of() : buildings;
-        List<ComponentItem> componentList = r.components().stream().map(AddressNormalizationService::item).toList();
+        List<ComponentItem> componentList = r.components().stream().map(c -> item(c, safe.get(c))).toList();
         Map<String, List<ComponentValue>> structured = buildComponents(r.components(), r.selected(), safe);
         List<WarningItem> warnings = r.warnings().stream().map(AddressNormalizationService::warning).toList();
         List<UnresolvedItem> unresolved = r.unresolved().stream()
@@ -226,15 +240,6 @@ public class AddressNormalizationService {
     }
 
     private static ComponentValue toValue(RecognizedComponent c, BuildingAttachment building) {
-        if (building == null) {
-            return new ComponentValue(
-                    c.value(),
-                    c.value(),
-                    c.raw() != null ? c.raw() : c.text(),
-                    null,
-                    "RECOGNIZED",
-                    null);
-        }
         return new ComponentValue(
                 c.value(),
                 c.value(),
@@ -242,13 +247,14 @@ public class AddressNormalizationService {
                 null,
                 "RECOGNIZED",
                 null,
-                building.buildingId(),
-                building.buildingStatus(),
-                building.locationStatus(),
-                building.locationSource(),
-                building.latitude() == null ? null : building.latitude().doubleValue(),
-                building.longitude() == null ? null : building.longitude().doubleValue(),
-                building.parentBuildingId());
+                building == null ? null : building.buildingId(),
+                building == null ? null : building.buildingStatus(),
+                building == null ? null : building.locationStatus(),
+                building == null ? null : building.locationSource(),
+                building == null || building.latitude() == null ? null : building.latitude().doubleValue(),
+                building == null || building.longitude() == null ? null : building.longitude().doubleValue(),
+                building == null ? null : building.parentBuildingId(),
+                BuildingLibraryService.buildingTypeOf(c, building));
     }
 
     private static AddressNormalizeResponse.SelectedBuilding toSelected(BuildingAttachment a) {
@@ -294,10 +300,13 @@ public class AddressNormalizationService {
                 toSelected(building));
     }
 
-    private static ComponentItem item(RecognizedComponent c) {
-        return new ComponentItem(c.type().name(), c.label(), c.value(), c.text(), c.raw(), c.rawStart(), c.rawEnd(),
+    private static ComponentItem item(RecognizedComponent c, BuildingAttachment building) {
+        String type = BuildingLibraryService.componentTypeOf(c, building);
+        return new ComponentItem(type, c.label(), c.value(), c.text(), c.raw(), c.rawStart(), c.rawEnd(),
                 c.source().name(),
-                c.structureStatus() == null ? null : c.structureStatus().name());
+                c.structureStatus() == null ? null : c.structureStatus().name(),
+                building == null ? null : building.buildingId(),
+                building == null ? null : building.parentBuildingId());
     }
 
     private static WarningItem warning(VadsWarning w) {

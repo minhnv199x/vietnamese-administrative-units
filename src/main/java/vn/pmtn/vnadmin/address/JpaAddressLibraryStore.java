@@ -12,7 +12,6 @@ import vn.pmtn.vnadmin.address.entity.AddressComponent;
 import vn.pmtn.vnadmin.address.repo.AddressAliasRepository;
 import vn.pmtn.vnadmin.address.repo.AddressComponentRepository;
 import vn.pmtn.vnadmin.address.repo.AddressRepository;
-import vn.pmtn.vnadmin.normalization.RecognizedComponent;
 
 @Component
 public class JpaAddressLibraryStore implements AddressLibraryStore {
@@ -147,23 +146,10 @@ public class JpaAddressLibraryStore implements AddressLibraryStore {
 
     @Override
     @Transactional
-    public void replaceComponents(Address address, List<RecognizedComponent> components) {
+    public void replaceComponents(Address address, List<AddressComponent> components) {
         if (address == null || address.getId() == null) return;
         componentRepository.deleteByAddressId(address.getId());
         entityManager.flush();
-        if (components == null) return;
-        int seq = 0;
-        for (RecognizedComponent component : components) {
-            if (component == null || component.text() == null || component.text().isBlank()) continue;
-            AddressComponent row = new AddressComponent();
-            row.setAddressId(address.getId());
-            row.setWardCode(address.getWardCode());
-            row.setComponentType(component.type().name());
-            row.setSeq(seq++);
-            row.setLabel(component.label());
-            row.setValue(component.value());
-            row.setText(component.text().trim());
-            componentRepository.save(row);
-        }
+        componentRepository.saveAll(components);
     }
 }

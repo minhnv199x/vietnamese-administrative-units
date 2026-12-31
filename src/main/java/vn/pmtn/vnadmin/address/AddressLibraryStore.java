@@ -3,7 +3,7 @@ package vn.pmtn.vnadmin.address;
 import java.util.List;
 import vn.pmtn.vnadmin.address.entity.Address;
 import vn.pmtn.vnadmin.address.entity.AddressAlias;
-import vn.pmtn.vnadmin.normalization.RecognizedComponent;
+import vn.pmtn.vnadmin.address.entity.AddressComponent;
 
 public interface AddressLibraryStore {
 
@@ -25,5 +25,5 @@ public interface AddressLibraryStore {
 
     void touchUsage(Address address);
 
-    void replaceComponents(Address address, List<RecognizedComponent> components);
+    void replaceComponents(Address address, List<AddressComponent> components);
 }

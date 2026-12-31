@@ -144,14 +144,23 @@ public class AdministrativeSuffixSanitizer {
     private void removeInstructionNoise(Context ctx) {
         for (int i = 0; i < ctx.tokens.size(); i++) {
             if (ctx.removed[i] || ctx.tokens.get(i).separator()) continue;
-            if (!isDenLienHeAt(ctx, i)) continue;
+            // Catch this before "cổng" is tokenized as a building access component.
+            boolean gateCall = i > 0 && i + 4 < ctx.tokens.size()
+                    && ctx.tokens.get(i).bare().equalsIgnoreCase("đến")
+                    && "đến cổng thì gọi kh".equalsIgnoreCase(joinBare(ctx.tokens, i, i + 5));
+            if (!gateCall && !isDenLienHeAt(ctx, i)) continue;
             int end = i;
             while (end < ctx.tokens.size() && !ctx.tokens.get(end).separator()) end++;
             int start = i;
             if (start > 0 && isDashSep(ctx.tokens.get(start - 1))) start--;
             String note = joinBare(ctx.tokens, i, end).trim();
             for (int k = start; k < end; k++) ctx.removed[k] = true;
-            if (!note.isEmpty()) ctx.strippedNoise.add(note);
+            if (gateCall) {
+                int rawStart = ctx.text.rawStart(ctx.tokens.get(i).start());
+                int rawEnd = ctx.text.rawEnd(ctx.tokens.get(end - 1).end());
+                ctx.sideContents.add(new SideContent(SideContentKind.OPERATIONAL_NOTE,
+                        ctx.text.raw().substring(rawStart, rawEnd), rawStart, rawEnd));
+            } else if (!note.isEmpty()) ctx.strippedNoise.add(note);
             i = end;
         }
         // Leading "LẤY" before Sảnh is instruction, not address structure.
@@ -584,6 +593,7 @@ public class AdministrativeSuffixSanitizer {
             // Do not strip street/KĐT name tails that collide with admin names
             // ("Số 7 Lý Thái Tổ", "Ngõ 10 Láng Hạ", "KĐT Văn Quán").
             if (safeToStripTrailingBare(ctx, rangeStart, start, last + 1)
+                    || isReviewedProjectDistrict(ctx, rangeStart, start, last + 1, c)
                     || isDistrictAfterStreetName(ctx, rangeStart, start, last + 1, c)) {
                 return new Found(start, last + 1, c);
             }
@@ -940,6 +950,24 @@ public class AdministrativeSuffixSanitizer {
      * ward) written after "number + street name" is administrative. The street keeps at least one word, so
      * {@code SỐ 25 PHỐ HUẾ} is never emptied.
      */
+    // Keep the district as an administrative mention. Never strip a place just because
+    // it is also a district (e.g. Mipec Long Biên).
+    private boolean isReviewedProjectDistrict(Context ctx, int from, int start, int end, Classified c) {
+        if (!"01".equals(ctx.selected.provinceCode()) || start - from < 2
+                || c.status == MentionStatus.CONFLICT || c.status == MentionStatus.UNKNOWN) return false;
+        if (c.level != AdminUnitLevel.DISTRICT && c.status != MentionStatus.MATCHES_SELECTED) return false;
+        String suffix = VadsText.foldKey(joinWords(ctx, start, end));
+        String prefix = " " + VadsText.foldKey(joinWords(ctx, from, start));
+        return switch (suffix) {
+            case "gia lam" -> prefix.endsWith(" ocean park") || prefix.endsWith(" ocean park da ton");
+            case "ha dong" -> prefix.endsWith(" the pride la khe") || prefix.endsWith(" newskyline van quan")
+                    || prefix.endsWith(" geleximco duong noi") || prefix.endsWith(" park city le trong tan")
+                    || prefix.endsWith(" victoria van phu");
+            case "nam tu liem" -> prefix.endsWith(" smart city tay mo");
+            default -> false;
+        };
+    }
+
     private boolean isDistrictAfterStreetName(Context ctx, int rangeStart, int bareStart, int bareEnd, Classified c) {
         if (bareEnd - bareStart < 2) return false;
         boolean district = c.level == AdminUnitLevel.DISTRICT

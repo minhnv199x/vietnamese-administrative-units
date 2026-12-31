@@ -10,7 +10,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import vn.pmtn.vnadmin.address.entity.Address;
 import vn.pmtn.vnadmin.address.entity.AddressAlias;
 import vn.pmtn.vnadmin.address.entity.AddressComponent;
-import vn.pmtn.vnadmin.normalization.RecognizedComponent;
 
 /** In-memory store for unit tests (no MariaDB). */
 public class InMemoryAddressLibraryStore implements AddressLibraryStore {
@@ -140,22 +139,11 @@ public class InMemoryAddressLibraryStore implements AddressLibraryStore {
     }
 
     @Override
-    public void replaceComponents(Address address, List<RecognizedComponent> recognized) {
+    public void replaceComponents(Address address, List<AddressComponent> recognized) {
         if (address == null || address.getId() == null) return;
         components.removeIf(c -> address.getId().equals(c.getAddressId()));
-        if (recognized == null) return;
-        int seq = 0;
-        for (RecognizedComponent component : recognized) {
-            if (component == null || component.text() == null || component.text().isBlank()) continue;
-            AddressComponent row = new AddressComponent();
+        for (AddressComponent row : recognized) {
             row.setId(componentSeq.getAndIncrement());
-            row.setAddressId(address.getId());
-            row.setWardCode(address.getWardCode());
-            row.setComponentType(component.type().name());
-            row.setSeq(seq++);
-            row.setLabel(component.label());
-            row.setValue(component.value());
-            row.setText(component.text().trim());
             components.add(row);
         }
     }

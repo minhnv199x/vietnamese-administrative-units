@@ -51,9 +51,12 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
                                     String wardCode, String wardName,
                                     String aliasRaw, String aliasNormalized,
                                     Integer parentBuildingId, String buildingType) {
-        int rank = rankForCreate(buildingType);
+        if (buildingType == null || buildingType.isBlank()) buildingType = "BUILDING";
+        int rank = BuildingLibraryService.rankOf(buildingType);
+        if (!BuildingLibraryService.validParent(this, wardCode, rank, parentBuildingId)) parentBuildingId = null;
         List<Building> existing = BuildingLibraryService.filterByParent(
-                buildingRepository.findByWardKey(wardCode, matchKey, ACTIVE), parentBuildingId, rank);
+                BuildingLibraryService.sameType(buildingRepository.findByWardKey(wardCode, matchKey, ACTIVE),
+                        buildingType), parentBuildingId, rank);
         if (!existing.isEmpty()) {
             Building chosen = BuildingLibraryService.picksStrongestWithoutParent(rank) && parentBuildingId == null
                     ? BuildingLibraryService.chooseStrongest(existing)
@@ -77,7 +80,7 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
 
         Building b = new Building();
         b.setName(name);
-        b.setBuildingType(buildingType == null || buildingType.isBlank() ? "BUILDING" : buildingType);
+        b.setBuildingType(buildingType);
         b.setMatchRole(matchRole);
         b.setMatchKey(matchKey);
         b.setProvinceCode(provinceCode);
@@ -103,14 +106,6 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
         alias.setCreatedAt(Instant.now());
         aliasRepository.save(alias);
         return saved;
-    }
-
-    private static int rankForCreate(String buildingType) {
-        if ("PROJECT".equals(buildingType)) return BuildingLibraryService.RANK_URBAN;
-        if ("COMPLEX".equals(buildingType)) return BuildingLibraryService.RANK_COMPLEX;
-        if ("BLOCK".equals(buildingType)) return BuildingLibraryService.RANK_BLOCK;
-        if ("UNIT_BLOCK".equals(buildingType)) return BuildingLibraryService.RANK_UNIT;
-        return BuildingLibraryService.RANK_TOWER;
     }
 
     @Override
@@ -149,6 +144,8 @@ public class JpaBuildingLibraryStore implements BuildingLibraryStore {
         if (!BuildingLibraryService.canHaveParent(child)) return;
         if (parentBuildingId.equals(child.getId())) return;
         if (child.getParentBuildingId() != null) return;
+        if (!BuildingLibraryService.validParent(this, child.getWardCode(),
+                BuildingLibraryService.rankOf(child.getBuildingType()), parentBuildingId)) return;
         child.setParentBuildingId(parentBuildingId);
         child.setUpdatedAt(Instant.now());
         buildingRepository.save(child);

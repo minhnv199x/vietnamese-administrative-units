@@ -284,6 +284,22 @@ Quy tắc:
 - Không dùng giới từ `tại`, `gần`, `đối diện` làm tên toà (`Tòa Tại` bị cấm).
 - Tên toà / KĐT dài hơn 40 ký tự vẫn nằm trong chuỗi chuẩn hoá, nhưng **không** tạo hoặc gắn building.
 
+**Ranh giới giữa tên công trình và địa chỉ đường**
+
+Sau khi nhận diện toà hoặc tháp, bộ chuẩn hoá có thể tách phần cuối thành số nhà và tên đường khi địa chỉ chưa có số nhà và cũng chưa có tên đường. Bộ chuẩn hoá đối chiếu mã tỉnh, phần cuối tên công trình, số nhà và tên đường với `building-street-boundaries.txt`. Danh mục hiện chỉ có dữ liệu Hà Nội (mã `01`).
+
+| Đầu vào | Cách xử lý |
+|---|---|
+| `Chung cư Home City 177 Trung Kính` | Giữ `Home City`, tách số `177` và đường `Trung Kính`. |
+| `Toà Park 8 458 Minh Khai` | Giữ `Park 8`, tách số `458` và đường `Minh Khai`. |
+| `Toà Landmark 72 Phạm Hùng` | Giữ số `72` trong tên vì thiếu bằng chứng để tách. |
+
+Đường suy ra từ vị trí có cảnh báo `STREET_UNVERIFIED`. Nếu chưa biết nhãn đường hay phố, hệ thống giữ tên trần.
+
+**Chỉ dẫn và mốc tham chiếu**
+
+Trong `Toà Vesta cạnh BigC Hà Đông`, phần `cạnh BigC Hà Đông` được giữ dưới dạng nội dung phụ và thể hiện qua cảnh báo `NON_ADDRESS_CONTENT`. Trong `Toà A đối diện Toà 17T3`, chỉ Toà A là công trình đích. Nếu chỉ có `Đối diện Toà 17T3`, hệ thống giữ thông tin chưa phân giải và không gắn 17T3 làm toà đích.
+
 ### 4.2. Nhóm số nhà và giao thông
 
 | Thành phần | Từ khoá | Ghi chú |
@@ -735,7 +751,7 @@ Các khoá luôn có mặt khi `components` được trả:
 
 `unit`, `room`, `floor`, `building`, `subArea`, `urbanArea`, `industrialZone`, `houseNumber`, `alley`, `hamlet`, `street`, `neighborhood`, `ward`, `district`, `province`, `country`, `organization`, `lane`, `tower`, `block`, `villa`, `townhouse`, `plot`, `landmark`, `bed`, `kiosk`, `staircase`, `residentialGroup`, `residentialArea`, `functionalZone`, `kilometerMarker`
 
-Ánh xạ cần nhớ:
+Các khoá của `components` nhóm theo loại VADS nội bộ. Để phân biệt toà và tổ hợp trong cùng mảng `components.building`, đọc `buildingType` trên từng phần tử. Sảnh và cổng không có `buildingType` riêng.
 
 | Loại nội bộ | Khoá JSON |
 |---|---|
@@ -754,6 +770,7 @@ Mỗi phần tử thành phần chi tiết:
 | `sourceText` | Cụm gốc đã nhận, ví dụ `p2515a` |
 | `verificationStatus` | `RECOGNIZED` với thành phần chi tiết |
 | `buildingId` | Có khi thành phần gắn được thư viện toà |
+| `buildingType` | Loại công trình theo thư viện hoặc theo quy tắc nhận diện khi chưa có liên kết. Có thể có loại mà chưa có ID. |
 | `buildingStatus` | `PENDING` / `VERIFIED` / … |
 | `locationStatus` | `EMPTY` / `PENDING` / `VERIFIED` / `NEEDS_REVIEW` |
 | `locationSource` | Nguồn toạ độ, chỉ khi có |
@@ -778,7 +795,9 @@ Dùng khi cần biết loại, nhãn, vị trí trên chuỗi gốc.
 
 | Trường | Ý nghĩa |
 |---|---|
-| `type` | `UNIT`, `BUILDING`, `HOUSE_NUMBER`, `STREET`, … |
+| `type` | Công trình dùng `PROJECT`, `COMPLEX`, `BUILDING`, `BLOCK`, `UNIT_BLOCK`. Sảnh và cổng dùng `BUILDING_ACCESS`. Các thành phần khác giữ loại VADS như `UNIT`, `HOUSE_NUMBER`, `STREET`. |
+| `buildingId` | ID của công trình trên chính dòng này, nếu có liên kết. |
+| `parentBuildingId` | ID công trình cha trực tiếp nếu đã biết. Cha có thể nằm ngoài danh sách. |
 | `label` | Nhãn xuất: `Căn hộ`, `Toà`, `Số`, `Đường`… Có thể rỗng nếu tên đường suy theo vị trí và không thêm nhãn |
 | `value` | Giá trị lõi |
 | `text` | Chữ đã đưa vào chuỗi chuẩn, ví dụ `Căn hộ 2515A` |
@@ -786,6 +805,22 @@ Dùng khi cần biết loại, nhãn, vị trí trên chuỗi gốc.
 | `start`, `end` | Khoảng `[start, end)` trên `rawDetailAddress` |
 | `source` | Căn cứ nhận diện |
 | `structureStatus` | `UNRESOLVED` khi số nhà/ngõ/ngách chứa `/`; không gửi field này nếu không có `/` |
+
+Ví dụ rút gọn cho `P2202 TÒA V1 CHUNG CƯ HOME CITY 177 TRUNG KÍNH`. Các ID chỉ dùng để minh hoạ quan hệ.
+
+```json
+{
+  "componentList": [
+    { "type": "UNIT", "value": "2202" },
+    { "type": "BUILDING", "value": "V1", "buildingId": 3514, "parentBuildingId": 977 },
+    { "type": "COMPLEX", "value": "Home City", "buildingId": 977, "parentBuildingId": 1571 },
+    { "type": "HOUSE_NUMBER", "value": "177" },
+    { "type": "STREET", "value": "Trung Kính" }
+  ]
+}
+```
+
+V1 thuộc Home City vì `parentBuildingId` của V1 bằng `buildingId` của Home City. Thứ tự phần tử chỉ thể hiện thứ tự xuất địa chỉ. Công trình 1571 không xuất hiện trong chuỗi đầu vào nên không được tự thêm vào danh sách.
 
 `source`:
 
@@ -1001,7 +1036,7 @@ Không nhận `wardCode`. Mỗi dòng tự mang `wardCode` của bản ghi.
 | `ADDRESS` | Khớp cả địa chỉ đã chuẩn hoá |
 | `BUILDING` | Khớp thư viện toà / chung cư / khối |
 | `STREET` | Khớp thành phần đường đã lưu |
-| `ALLEY`, `LANE`, `HAMLET`, `URBAN_AREA`, … | Khớp đúng loại thành phần đang gõ |
+| `ALLEY`, `LANE`, `HAMLET`, `PROJECT`, … | Khớp thành phần đã lưu. Với KĐT, bộ phân tích nhận `URBAN_AREA` và tra `component_type = PROJECT`. |
 
 Với dòng `ADDRESS`, `label` thường bằng cả `detailAddress`.  
 Với dòng thành phần, `label` là tên thành phần (`Nguyễn Văn Linh`, `Toà Gemek 2, KĐT …`), còn `detailAddress` đã giữ tiền tố người dùng đang gõ (`Số 125, Nguyễn Văn Linh`).
@@ -1060,7 +1095,14 @@ Mỗi lần normalize tăng `usage_count`. Autocomplete dùng số này để x�
 
 ### 11.3. Address component
 
-Khi `status = NORMALIZED`, hệ thống xoá thành phần cũ của `addressId` rồi ghi lại từ `componentList`.
+Khi `status = NORMALIZED`, hệ thống thay thế các dòng thành phần của `addressId`. Cột `component_type` dùng cùng loại với `componentList[].type`. Ví dụ, Toà V1 và Chung cư Home City lần lượt có loại `BUILDING` và `COMPLEX`.
+
+`address.building_id` trỏ tới công trình chính của địa chỉ. `address_component.building_id` trỏ tới công trình của từng dòng. Tra `building.parent_building_id` qua ID của dòng để lấy quan hệ cha hiện tại.
+
+Sau script 18, áp dụng hai migration theo thứ tự trước khi chạy phiên bản mới.
+
+1. [19_address_component_building.sql](sql/19_address_component_building.sql) chuyển loại thành phần và thêm `building_id`. Dữ liệu cũ chỉ được gắn ID nếu có đúng một công trình khớp loại, phường và tên (bỏ khoảng trắng, không phân biệt hoa thường) trong chuỗi từ công trình chính lên các cấp cha, tối đa 5 cấp. Dòng thiếu bằng chứng giữ ID rỗng.
+2. [20_drop_address_component_vads_type.sql](sql/20_drop_address_component_vads_type.sql) xoá cột tạm `vads_type`. Bảng sau migration chỉ dùng `component_type` để phân loại. Nếu đã chạy 19 thì chỉ cần chạy 20. Không chạy lại riêng script 19 sau bước này.
 
 `UNRESOLVED` không ghi thành phần.
 
@@ -1075,19 +1117,59 @@ Cấp khớp trong cùng `wardCode`:
 1. Alias đã chuẩn hoá
 2. `match_key` lõi (bỏ khoảng, bỏ nhiễu `tower` / `thap`)
 
-Khác nhãn `Toà` / `Chung cư` vẫn có thể cùng một thực thể; nhãn chỉ thêm alias.
+Cả hai bước chỉ xét ứng viên đúng `building_type`, kể cả khi kiểm tra lại trước khi tạo. Alias khác loại không chặn việc tìm theo khóa lõi. Ví dụ `Toà Gemek 2` và `Chung cư Gemek 2` có thể tạo hai ID cho `BUILDING` và `COMPLEX`. Các cách viết cùng loại vẫn có thể dùng chung ID.
 
 Khi request **không** kèm KĐT/cha mà có nhiều bản cùng tên lõi: chọn một bản mạnh nhất — `VERIFIED` thắng `PENDING`, rồi `usage_count` cao hơn, rồi `id` nhỏ hơn. Áp dụng cho KĐT, chung cư và mọi toà, kể cả mã ngắn `CT1`.
 
 Khi request **có** cha: chỉ nhận bản cùng cha hoặc chưa có cha.
 
-KĐT (`PROJECT`) không nhận cha.
+Thứ tự từ cấp cao xuống thấp là `PROJECT → COMPLEX → BUILDING → BLOCK → UNIT_BLOCK`. Có thể bỏ qua cấp trung gian. Khi gắn cha, toàn bộ chuỗi tổ tiên phải cùng phường, tồn tại và tăng dần về cấp. KĐT (`PROJECT`) không nhận cha. Quy tắc này không tự sửa các liên kết cũ.
+
+Trong phạm vi Hà Nội, phần tên không nhãn suy luận sau công trình có thể chuyển từ `URBAN_AREA` sang `STREET` nếu khớp danh sách tên đường trong `BuildingBoundary` và chưa có đường khác. Giữ nhãn KĐT tường minh và các tên mơ hồ như Linh Đàm. Đường suy luận có cảnh báo `STREET_UNVERIFIED`.
+
+Quy tắc theo tỉnh tách đuôi số nhà và đường trong tên toà hoặc dự án khi khớp bộ tỉnh, phần cuối tên, số nhà và tên đường trong `vads/building-street-boundaries.txt`, đồng thời chưa có số nhà hoặc đường riêng. Ví dụ `Mandarin Garden 2 99 Tân Mai` giữ số 2 trong tên. Mốc sau “gần”, “cạnh”, “đối diện” có thể chuyển sang ghi chú hoặc `UNRESOLVED` nếu thiếu đích rõ ràng.
 
 Hệ quả đã chấp nhận: `Toà CT1` không kèm KĐT sẽ trả một CT1 mạnh nhất trong phường, có thể không đúng KĐT thực tế. Muốn đúng cụm thì địa chỉ cần nêu KĐT.
 
 Tên dài hơn 40 ký tự: không tạo / không gắn building; địa chỉ vẫn được tạo.
 
-Sảnh / cổng không tạo building riêng.
+Sảnh / cổng không tạo building riêng. BLOCK từ bốn từ trở lên vẫn giữ trong kết quả phân tích nhưng không dùng để gắn hoặc tạo ID khối. Đây là ngưỡng sàng lọc mô tả dài, có thể bỏ sót khối có tên riêng.
+
+#### Tách số nhà và đường theo bằng chứng độc lập với tên công trình
+
+VADS ưu tiên mẫu tên đã duyệt theo phường, sau đó theo tỉnh. Mẫu có số nhà theo tỉnh so khớp tối đa sáu từ cuối của tên sau khi bỏ khoảng trắng, ví dụ Central Point và Centralpoint. Khi thiếu mẫu tên, Hà Nội có thể dùng cặp số nhà và tên đường trong `vads/numbered-streets.txt`. Cơ chế này chỉ xác định ranh giới thành phần, không thay đổi phường hoặc suy ra ID dự án.
+
+Tạo danh sách ứng viên bằng bản xuất TSV từ `src/test/building_evidence.sql`, CSV nguồn và kết quả NormalizationCorpus cùng thứ tự. Dùng đường dẫn đầu ra mới. Kiểm tra các thay đổi trước khi cập nhật tài nguyên.
+
+```shell
+python src/test/mine_numbered_streets.py target/evidence.tsv data-9.csv target/p0-full.jsonl target/candidates.txt
+```
+
+- Chỉ lấy phường có kết quả thuộc Hà Nội. Tên đường phải có ít nhất ba địa chỉ chi tiết khác nhau ghi rõ “đường” hoặc “phố” trong phường.
+- Cùng phường cần tổng đếm từ các nhóm tên công trình trong TSV ít nhất 2 và có mẫu ghi số ngay trước nhãn đường/phố. Mẫu toàn Hà Nội (dấu *) cần tổng ít nhất 8 và ít nhất hai chuỗi địa chỉ tường minh khác nhau. Một địa chỉ có nhiều thành phần có thể đóng góp cho nhiều nhóm.
+- Chỉ suy luận nếu còn tên có ít nhất bốn chữ cái và không chứa số. Ngoài phường yêu cầu tên có từ hai từ. Bảo vệ đuôi dễ nhầm như Landmark, Licogi, Park và Gemek. Giữ nguyên nếu đã có số nhà hoặc đường riêng. Đường suy luận vẫn có cảnh báo STREET_UNVERIFIED.
+- Ví dụ `CC SKY Center 176 Định Công` giữ tên SKY Center, tách số 176 và đường Định Công. Các cặp là bằng chứng thống kê, không xác nhận công trình trên thực địa.
+
+#### Phân biệt số nhà và mã toà
+
+Khi chưa có số nhà, VADS xét số đứng ngay trước tên đường đã rà soát tại Hà Nội, kể cả trường hợp ban đầu tên đường được suy luận thành dự án. Ví dụ `CC 3 Nguyễn Huy Tưởng` cho ra số nhà 3 và đường Nguyễn Huy Tưởng. Nếu số có đuôi chữ như `34T`, chỉ tách theo quy tắc này khi có từ “Số”. Giữ nguyên mã khi không đủ bằng chứng, khi có dấu phân cách trước đường hoặc khi phần phía sau có nhãn KĐT.
+
+Thư viện chỉ nhận mã thuần số từ 1 đến 99 cho Toà hoặc Tháp khi đã xác định được cha COMPLEX. Không dùng số đó để tìm công trình trong toàn phường khi thiếu cha. Chặn tạo và gắn ID cho giá trị dạng “Số + số nhà + nội dung khác” ở cấp dự án, chung cư và toà, kể cả khi parser chưa tách được tên đường.
+
+#### Rà soát ranh giới tên công trình offline
+
+1. Chạy câu SELECT trong `src/test/building_evidence.sql` bằng tài khoản chỉ đọc, xuất TSV UTF-8 không tiêu đề vào `target/evidence.tsv`. Giữ nguyên các cột HEX và các ô trống, kể cả mã phường bắt đầu bằng 0. Các dòng đầu lấy tên và alias, các dòng sau đếm địa chỉ có thành phần công trình và đường cùng xuất hiện.
+2. Chạy từ thư mục dự án bằng Python 3, chỉ dùng thư viện chuẩn.
+
+```shell
+python src/test/mine_building_boundaries.py target/evidence.tsv data-9.csv target/review5.csv
+```
+
+3. Xem xét theo phường. `distinct_raw` đếm nội dung địa chỉ chi tiết khác nhau có dấu phân cách hoặc nhãn tường minh. `addresses` đếm địa chỉ trong CSDL. `street_examples` đếm cách ghi khác nhau có nhãn đường hoặc phố. `standalone` cho biết tên sau khi tách đã xuất hiện riêng trong building hoặc alias. Hai nguồn có thể xuất phát từ cùng một lần nhập, không cộng các số đếm để kết luận đúng.
+4. Công cụ yêu cầu ít nhất ba mẫu đường và ít nhất một lần có ranh giới trong CSV hoặc cặp đã tách trong CSDL. Khi duyệt bộ đầu tiên, chỉ chọn ứng viên có cả hai nguồn, có tên độc lập và kiểm tra tên thương mại, mã toà, số giai đoạn và địa danh trùng tên đường. Giữ nguyên tên mơ hồ. Công cụ không ghi vào tài nguyên của API.
+5. Đưa từng mẫu đã duyệt vào `src/main/resources/vads/ward-building-boundaries.txt` theo thứ tự `ward|name|number|street`. Để trống số khi chỉ tách đường. Khớp toàn bộ giá trị theo token, giữ dấu, bỏ qua hoa thường. Ưu tiên mẫu theo phường trước bộ theo tỉnh. Bỏ qua nếu địa chỉ đã có đường hoặc số nhà. Chạy kiểm thử Maven và đối chiếu hai lần chạy `NormalizationCorpus` cùng dữ liệu trước khi phát hành. Bộ quy tắc nạp trong bộ nhớ, thay đổi sau khi build và khởi động lại. Không có truy vấn bổ sung khi normalize.
+
+Các lời nhắn như “đến nơi gọi KH”, “bấm chuông” được giữ ở phần nội dung phụ khi đã xác định đích. Đuôi quận/huyện chỉ tách theo các mẫu đã duyệt trong `AdministrativeSuffixSanitizer` và kết quả nhận diện hành chính. Ví dụ giữ “Mipec Long Biên” nhưng tách “Hà Đông” khỏi “Newskyline Văn Quán Hà Đông”.
 
 ### 11.5. Vòng đời toạ độ
 
@@ -1166,7 +1248,7 @@ Kết quả chính:
 [
   { "type": "UNIT", "label": "Căn hộ", "value": "2515A", "text": "Căn hộ 2515A", "raw": "p2515a", "start": 0, "end": 6, "source": "ABBREVIATION" },
   { "type": "BUILDING", "label": "Toà", "value": "Gemek 2", "text": "Toà Gemek 2", "raw": "gemek 2", "start": 7, "end": 14, "source": "CONTEXT_INFERENCE" },
-  { "type": "URBAN_AREA", "label": "Khu đô thị", "value": "Nam An Khánh", "text": "Khu đô thị Nam An Khánh", "raw": "kđt nam an khánh", "start": 15, "end": 31, "source": "ABBREVIATION" }
+  { "type": "PROJECT", "label": "Khu đô thị", "value": "Nam An Khánh", "text": "Khu đô thị Nam An Khánh", "raw": "kđt nam an khánh", "start": 15, "end": 31, "source": "ABBREVIATION" }
 ]
 ```
 
@@ -1562,6 +1644,7 @@ Các API catalog, parse, convert, resolve, GIS vẫn được mô tả ở `READ
 |---|---|
 | `src/main/resources/vads/vads-1.0-rules.json` | Thành phần, thứ tự, từ khoá, tiền tố hành chính, alias tỉnh, nhãn phố cổ, brand KĐT |
 | `src/main/resources/vads/vads-1.0-abbreviations.json` | Từ điển viết tắt và điều kiện ngữ cảnh |
+| [building-street-boundaries.txt](src/main/resources/vads/building-street-boundaries.txt) | Mỗi dòng dữ liệu gồm mã tỉnh, phần cuối tên công trình, số nhà và tên đường, phân cách bằng dấu `\|`. |
 | `src/main/resources/application.yml` | `vnadmin.vads.rules-resource`, `vnadmin.vads.abbreviations-resource` |
 
 Đổi luật hoặc từ điển thì tăng `rulesVersion` / `abbreviationsVersion`. Đổi hợp đồng response thì tăng `normalizationVersion`.
@@ -1583,6 +1666,9 @@ Các API catalog, parse, convert, resolve, GIS vẫn được mô tả ở `READ
 - `src/test/resources/vads/vads-test-cases.json` — bộ tình huống VADS
 - `src/test/java/vn/pmtn/vnadmin/api/AddressNormalizationControllerTest.java` — hợp đồng normalize
 - `src/test/java/vn/pmtn/vnadmin/api/AddressAutocompleteControllerTest.java` — hợp đồng autocomplete
+- [BuildingBoundaryTest.java](src/test/java/vn/pmtn/vnadmin/normalization/BuildingBoundaryTest.java) kiểm tra ranh giới tên toà, mã có số và mốc tham chiếu.
+- [AddressNormalizeIntegrationTest.java](src/test/java/vn/pmtn/vnadmin/address/AddressNormalizeIntegrationTest.java) đối chiếu loại và ID từng dòng với `componentList` khi chuẩn hoá lặp lại.
+- [NormalizationCorpus.java](src/test/java/vn/pmtn/vnadmin/normalization/NormalizationCorpus.java) chạy bộ chuẩn hoá với danh mục hành chính chỉ đọc. Dùng cùng một CSV theo đúng thứ tự để tạo `target/before.jsonl` và `target/after.jsonl`, rồi chạy `python src/test/compare_building.py`. Hai tệp `target/building-diff.csv` và `target/building-review.csv` chứa dữ liệu địa chỉ, cần giữ cục bộ. Phép so sánh này kiểm tra kết quả nhận diện, không kiểm tra ID thư viện.
 
 Khi sửa luật, chạy lại các test này và gọi thử các ví dụ ở [mục 12](#12-ví-dụ-đầy-đủ).
 
